@@ -1,6 +1,6 @@
 import 'package:dartshogi/dartshogi.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kPressTimeout;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shogiground/shogiground.dart';
 
@@ -353,6 +353,149 @@ void main() {
       await tester.dragFrom(spare, squareOffset(Sq.s5e) - spare);
       await tester.pumpAndSettle();
       expect(events, ['drop null 5e']);
+    });
+
+    testWidgets('a quick paint stroke edits the squares from where it started', (tester) async {
+      final List<Square> edited = [];
+      await tester.pumpWidget(
+        buildBoard(pieces: {}, pointerMode: EditorPointerMode.edit, onEditedSquare: edited.add),
+      );
+
+      final gesture = await tester.startGesture(squareOffset(Sq.s9i));
+      await gesture.moveBy(const Offset(squareWidth * 4, 0));
+      await gesture.up();
+      expect(edited, [Sq.s9i, Sq.s8i, Sq.s7i, Sq.s6i, Sq.s5i]);
+
+      // A square that was edited when touched is not edited again by the pan.
+      edited.clear();
+      final slow = await tester.startGesture(squareOffset(Sq.s9i));
+      await tester.pump(kPressTimeout * 2);
+      await slow.moveBy(const Offset(squareWidth * 2, 0));
+      await slow.up();
+      expect(edited, [Sq.s9i, Sq.s8i, Sq.s7i]);
+    });
+
+    group('dragging two pieces at once', () {
+      late Pieces pieces;
+      late List<String> events;
+
+      Widget editor() => MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: StatefulBuilder(
+            builder:
+                (context, setState) => ShogiboardEditor(
+                  width: boardSize,
+                  orientation: Side.sente,
+                  pieces: pieces,
+                  onDroppedPiece: (origin, destination, piece) {
+                    events.add('drop ${origin?.name} ${destination.name}');
+                    setState(() {
+                      pieces = {...pieces};
+                      if (origin != null) pieces.remove(origin);
+                      pieces[destination] = piece;
+                    });
+                  },
+                  onDiscardedPiece: (square) {
+                    events.add('discard ${square.name}');
+                    setState(() => pieces = {...pieces}..remove(square));
+                  },
+                ),
+          ),
+        ),
+      );
+
+      Future<(TestGesture, TestGesture)> dragBoth(
+        WidgetTester tester,
+        Square first,
+        Square second,
+      ) async {
+        events = [];
+        await tester.pumpWidget(editor());
+        final a = await tester.startGesture(squareOffset(first), pointer: 1);
+        await a.moveBy(const Offset(0, -30));
+        await tester.pump();
+        final b = await tester.startGesture(squareOffset(second), pointer: 2);
+        await b.moveBy(const Offset(0, -30));
+        await tester.pump();
+        return (a, b);
+      }
+
+      Future<void> dropOn(WidgetTester tester, TestGesture gesture, Square square) async {
+        await gesture.moveTo(squareOffset(square));
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('keeps the origin of each one', (tester) async {
+        pieces = {Sq.s7g: sentePawn, Sq.s3g: sentePawn};
+        final (a, b) = await dragBoth(tester, Sq.s7g, Sq.s3g);
+        await dropOn(tester, a, Sq.s7e);
+        await dropOn(tester, b, Sq.s3e);
+        expect(events, ['drop 7g 7e', 'drop 3g 3e']);
+        expect(pieces, {Sq.s7e: sentePawn, Sq.s3e: sentePawn});
+      });
+
+      testWidgets('discards each one from its own square', (tester) async {
+        pieces = {Sq.s7g: sentePawn, Sq.s3g: senteRook};
+        final (a, b) = await dragBoth(tester, Sq.s7g, Sq.s3g);
+        await a.moveTo(const Offset(400, 400));
+        await a.up();
+        await b.moveTo(const Offset(400, 400));
+        await b.up();
+        await tester.pumpAndSettle();
+        expect(events, ['discard 7g', 'discard 3g']);
+        expect(pieces, isEmpty);
+      });
+
+      for (final other in [sentePawn, senteRook]) {
+        testWidgets('keeps both when a ${other.role.name} is dropped on the origin of a pawn', (
+          tester,
+        ) async {
+          pieces = {Sq.s7g: sentePawn, Sq.s3g: other};
+          final (a, b) = await dragBoth(tester, Sq.s7g, Sq.s3g);
+          await dropOn(tester, b, Sq.s7g);
+          expect(find.byType(PieceWidget), findsAtLeastNWidgets(2));
+          await dropOn(tester, a, Sq.s5e);
+          expect(events, ['drop 3g 7g', 'drop null 5e']);
+          expect(pieces, {Sq.s7g: other, Sq.s5e: sentePawn});
+        });
+      }
+
+      testWidgets('does not discard the piece dropped on the origin of the other', (tester) async {
+        pieces = {Sq.s7g: sentePawn, Sq.s3g: senteRook};
+        final (a, b) = await dragBoth(tester, Sq.s7g, Sq.s3g);
+        await dropOn(tester, b, Sq.s7g);
+        await a.moveTo(const Offset(400, 400));
+        await a.up();
+        await tester.pumpAndSettle();
+        expect(events, ['drop 3g 7g']);
+        expect(pieces, {Sq.s7g: senteRook});
+      });
+
+      testWidgets('one of which is dropped back on its square', (tester) async {
+        pieces = {Sq.s7g: sentePawn, Sq.s3g: sentePawn};
+        final (a, b) = await dragBoth(tester, Sq.s7g, Sq.s3g);
+        await dropOn(tester, a, Sq.s7g);
+        await dropOn(tester, b, Sq.s3e);
+        expect(events, ['drop 7g 7g', 'drop 3g 3e']);
+        expect(pieces, {Sq.s7g: sentePawn, Sq.s3e: sentePawn});
+      });
+
+      testWidgets('cannot drag the same piece twice', (tester) async {
+        pieces = {Sq.s7g: sentePawn};
+        events = [];
+        await tester.pumpWidget(editor());
+        // Both fingers are down before either drag starts.
+        final a = await tester.startGesture(squareOffset(Sq.s7g), pointer: 1);
+        final b = await tester.startGesture(squareOffset(Sq.s7g), pointer: 2);
+        await a.moveBy(const Offset(0, -30));
+        await b.moveBy(const Offset(0, -30));
+        await tester.pump();
+        await dropOn(tester, a, Sq.s5e);
+        await dropOn(tester, b, Sq.s3e);
+        expect(pieces, {Sq.s5e: sentePawn});
+      });
     });
 
     testWidgets('a board narrower than a grid line can be painted', (tester) async {

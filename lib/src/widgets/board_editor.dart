@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:dartshogi/dartshogi.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/widgets.dart';
 
 import '../board_settings.dart';
@@ -127,9 +130,16 @@ class ShogiboardEditor extends StatefulWidget {
 }
 
 class _BoardEditorState extends State<ShogiboardEditor> {
-  Square? draggedPieceOrigin;
+  /// The data of the draggable of each square: a copy of its piece, which tells its drag apart from
+  /// the drags of equal pieces.
+  final Map<Square, Piece> _squareData = {};
+
+  /// The squares that the pieces being dragged come from, by the identity of their data.
+  final Map<Piece, Square> _dragOrigins = Map.identity();
+
   bool _isPanning = false;
   Square? _lastEditedSquare;
+  Offset? _lastPanPosition;
 
   @override
   void initState() {
@@ -167,6 +177,9 @@ class _BoardEditorState extends State<ShogiboardEditor> {
                 orientation: widget.orientation,
               );
 
+          final data = piece == null ? null : _dragData(square, piece);
+          if (piece == null) _squareData.remove(square);
+
           return PositionedSquare(
             key: ValueKey('${square.name}-${piece ?? 'empty'}'),
             geometry: geometry,
@@ -190,9 +203,12 @@ class _BoardEditorState extends State<ShogiboardEditor> {
                       ),
                     if (widget.pointerMode == EditorPointerMode.drag && piece != null)
                       Draggable(
+                        // New data must not take over the callbacks of a drag under way.
+                        key: ObjectKey(data),
+                        maxSimultaneousDrags: 1,
                         hitTestBehavior: HitTestBehavior.translucent,
                         dragAnchorStrategy: pointerDragAnchorStrategy,
-                        data: piece,
+                        data: data,
                         feedback: PieceDragFeedback(
                           squareSize: geometry.squareSize,
                           scale: widget.settings.dragFeedbackScale,
@@ -202,13 +218,11 @@ class _BoardEditorState extends State<ShogiboardEditor> {
                           facingUp: facingUp,
                         ),
                         childWhenDragging: const SizedBox.shrink(),
-                        onDragStarted: () => draggedPieceOrigin = square,
-                        onDraggableCanceled: (_, _) => _discardPiece(square),
-                        // A square of the board has already reset the origin if it has accepted the
-                        // piece, so otherwise a target outside of the board did.
-                        onDragCompleted: () {
-                          if (draggedPieceOrigin == square) _discardPiece(square);
-                        },
+                        onDragStarted: () => _dragOrigins[data!] = square,
+                        onDraggableCanceled: (_, _) => _discardPiece(data!),
+                        // A square of the board has already forgotten the origin if it has accepted
+                        // the piece, so otherwise a target outside of the board did.
+                        onDragCompleted: () => _discardPiece(data!),
                         child: PieceWidget(
                           piece: piece,
                           size: geometry.squareSize,
@@ -227,8 +241,11 @@ class _BoardEditorState extends State<ShogiboardEditor> {
                 );
               },
               onAcceptWithDetails: (details) {
-                widget.onDroppedPiece?.call(draggedPieceOrigin, square, details.data);
-                draggedPieceOrigin = null;
+                final origin = _dragOrigins.remove(details.data);
+                // Another piece being dragged from this square is not on the board anymore.
+                _dragOrigins.removeWhere((_, other) => other == square);
+                _squareData.remove(square);
+                widget.onDroppedPiece?.call(origin, square, details.data);
               },
             ),
           );
@@ -261,6 +278,9 @@ class _BoardEditorState extends State<ShogiboardEditor> {
     final board = SizedBox.fromSize(
       size: geometry.size,
       child: GestureDetector(
+        // The pan must start where the pointer went down, not after the touch slop.
+        dragStartBehavior: DragStartBehavior.down,
+        onPanDown: (details) => _lastEditedSquare = null,
         onTapDown: (details) => _onTapEvent(details.localPosition),
         onPanStart: (details) => _onPanStart(details.localPosition),
         onPanUpdate: (details) => _onPanUpdate(details.localPosition),
@@ -309,9 +329,16 @@ class _BoardEditorState extends State<ShogiboardEditor> {
     return borderedShogiboard;
   }
 
-  void _discardPiece(Square square) {
-    draggedPieceOrigin = null;
-    widget.onDiscardedPiece?.call(square);
+  Piece _dragData(Square square, Piece piece) {
+    final data = _squareData[square];
+    if (data == piece) return data!;
+    return _squareData[square] = Piece(side: piece.side, role: piece.role);
+  }
+
+  /// Discards the piece of a drag that has ended outside of the board, if it is still on its square.
+  void _discardPiece(Piece data) {
+    final origin = _dragOrigins.remove(data);
+    if (origin != null) widget.onDiscardedPiece?.call(origin);
   }
 
   void _onTapEvent(Offset localPosition) {
@@ -321,6 +348,8 @@ class _BoardEditorState extends State<ShogiboardEditor> {
     final square = widget.geometry.offsetSquare(localPosition);
     if (square != null) {
       widget.onEditedSquare?.call(square);
+      // A pan of the same pointer must not edit it again.
+      _lastEditedSquare = square;
     }
   }
 
@@ -329,7 +358,7 @@ class _BoardEditorState extends State<ShogiboardEditor> {
       return;
     }
     _isPanning = true;
-    _lastEditedSquare = null;
+    _lastPanPosition = null;
     _onPanUpdate(localPosition);
   }
 
@@ -337,10 +366,17 @@ class _BoardEditorState extends State<ShogiboardEditor> {
     if (widget.pointerMode == EditorPointerMode.drag || !_isPanning) {
       return;
     }
-    final square = widget.geometry.offsetSquare(localPosition);
-    if (square != null && square != _lastEditedSquare) {
-      widget.onEditedSquare?.call(square);
-      _lastEditedSquare = square;
+    final geometry = widget.geometry;
+    final from = _lastPanPosition ?? localPosition;
+    _lastPanPosition = localPosition;
+    // A fast pointer jumps over squares.
+    final steps = math.max(1, ((localPosition - from).distance / geometry.squareWidth * 2).ceil());
+    for (int i = 1; i <= steps; i++) {
+      final square = geometry.offsetSquare(Offset.lerp(from, localPosition, i / steps)!);
+      if (square != null && square != _lastEditedSquare) {
+        widget.onEditedSquare?.call(square);
+        _lastEditedSquare = square;
+      }
     }
   }
 
