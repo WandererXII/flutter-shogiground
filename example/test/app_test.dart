@@ -8,8 +8,9 @@ import 'package:shogiground/shogiground.dart';
 void main() {
   tearDown(() => appSettings.value = const AppSettings());
 
-  Future<void> open(WidgetTester tester, String page) async {
-    tester.view.physicalSize = const Size(360, 780);
+  Future<void> open(WidgetTester tester, String page,
+      {Size size = const Size(360, 780)}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     tester.view.padding = const FakeViewPadding(top: 32, bottom: 16);
     addTearDown(tester.view.reset);
@@ -59,6 +60,45 @@ void main() {
         expectOnScreen(tester, find.byKey(const ValueKey('sfen')));
       }
     });
+  }
+
+  for (final border in [false, true]) {
+    for (final page in ['Play', 'Editor']) {
+      testWidgets('$page fits a phone in landscape, border: $border',
+          (tester) async {
+        appSettings.value = AppSettings(border: border);
+        await open(tester, page, size: const Size(780, 360));
+        final board = page == 'Play'
+            ? find.byType(Shogiboard)
+            : find.byType(ShogiboardEditor);
+        const screen = Rect.fromLTWH(0, 0, 780, 360);
+        void expectInside(Finder finder) {
+          final rect = tester.getRect(finder);
+          expect(screen.expandToInclude(rect), screen, reason: '$rect');
+        }
+
+        for (final rule in Rule.values) {
+          await choose(tester, rule);
+          expect(tester.takeException(), isNull, reason: rule.name);
+          // Dobutsu is much taller than wide.
+          expect(tester.getSize(board).height, greaterThan(180),
+              reason: rule.name);
+          expectInside(board);
+          if (page == 'Play') {
+            final hands = find.byType(ShogiHand);
+            for (int i = 0; i < hands.evaluate().length; i++) {
+              expectInside(hands.at(i));
+              expect(
+                  tester.getRect(hands.at(i)).overlaps(tester.getRect(board)),
+                  isFalse,
+                  reason: rule.name);
+            }
+          } else {
+            expectInside(find.byKey(const ValueKey('sfen')));
+          }
+        }
+      });
+    }
   }
 
   testWidgets('a chushogi lion moves twice', (tester) async {

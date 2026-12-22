@@ -86,29 +86,38 @@ class _EditorPageState extends State<EditorPage> {
     setState(() => _hands = _hands.remove(Piece(side: side, role: role)));
   }
 
-  Widget _spares(Side side, ShogiboardSettings settings, Size squareSize) {
+  /// The spare pieces: a scrolling row, or all of them if they are [beside] the board.
+  Widget _spares(Side side, ShogiboardSettings settings, Size squareSize,
+      {required bool beside}) {
     final facingUp = side == _orientation;
+    final spares = [
+      for (final role in allRoles(_rule))
+        _spare(
+          Piece(side: side, role: role),
+          settings,
+          squareSize,
+          facingUp,
+          // Drags towards the board, and the others scroll.
+          affinity: beside ? Axis.horizontal : Axis.vertical,
+        ),
+    ];
+    if (beside) {
+      return Wrap(alignment: WrapAlignment.center, children: spares);
+    }
     return SizedBox(
       height: _rowHeight,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          for (final role in allRoles(_rule))
-            _spare(
-                Piece(side: side, role: role), settings, squareSize, facingUp),
-        ],
-      ),
+      child: ListView(scrollDirection: Axis.horizontal, children: spares),
     );
   }
 
-  Widget _spare(Piece piece, ShogiboardSettings settings, Size squareSize,
-      bool facingUp) {
+  Widget _spare(
+      Piece piece, ShogiboardSettings settings, Size squareSize, bool facingUp,
+      {required Axis affinity}) {
     final selected = _mode == EditorPointerMode.edit && _brush == piece;
     return Draggable<Piece>(
       key: ValueKey('spare-${piece.side.name}-${piece.role.name}'),
       data: piece,
-      // Horizontal drags scroll the row.
-      affinity: Axis.vertical,
+      affinity: affinity,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: PieceDragFeedback(
         piece: piece,
@@ -173,15 +182,22 @@ class _EditorPageState extends State<EditorPage> {
     );
   }
 
-  Widget _editor(ShogiboardSettings settings) {
+  /// The board with the rows of pieces around it, or [beside] it with the [header] and [footer].
+  Widget _editor(
+    ShogiboardSettings settings, {
+    required bool beside,
+    required Widget header,
+    required Widget footer,
+  }) {
     final hasHands = handRoles(_rule).isNotEmpty;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = fitBoardWidth(
           _rule,
           settings,
-          maxWidth: constraints.maxWidth,
-          maxHeight: constraints.maxHeight - _rowHeight * (hasHands ? 4 : 2),
+          maxWidth: beside ? constraints.maxWidth / 2 : constraints.maxWidth,
+          maxHeight: constraints.maxHeight -
+              (beside ? 0 : _rowHeight * (hasHands ? 4 : 2)),
         );
         final editor = ShogiboardEditor(
           width: width,
@@ -195,13 +211,33 @@ class _EditorPageState extends State<EditorPage> {
           onDiscardedPiece: _discardPiece,
         );
         final squareSize = editor.geometry.squareSize;
-        return Column(
+        Widget spares(Side side) =>
+            _spares(side, settings, squareSize, beside: beside);
+        final top = [
+          spares(_orientation.opposite),
+          if (hasHands) _hand(_orientation.opposite, settings),
+        ];
+        final bottom = [
+          if (hasHands) _hand(_orientation, settings),
+          spares(_orientation),
+        ];
+        if (!beside) return Column(children: [...top, editor, ...bottom]);
+        return Row(
           children: [
-            _spares(_orientation.opposite, settings, squareSize),
-            if (hasHands) _hand(_orientation.opposite, settings),
             editor,
-            if (hasHands) _hand(_orientation, settings),
-            _spares(_orientation, settings, squareSize),
+            Expanded(
+              child: Column(
+                children: [
+                  header,
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(children: [...top, ...bottom]),
+                    ),
+                  ),
+                  footer,
+                ],
+              ),
+            ),
           ],
         );
       },
@@ -211,6 +247,58 @@ class _EditorPageState extends State<EditorPage> {
   @override
   Widget build(BuildContext context) {
     final sfen = _sfen;
+    final Widget header = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        RulePicker(
+          rule: _rule,
+          onChanged: (rule) => setState(() {
+            _rule = rule;
+            _brush = null;
+            _mode = EditorPointerMode.drag;
+            _setInitialPosition();
+          }),
+        ),
+        Flexible(
+          child: TextButton(
+            onPressed: () => setState(() => _turn = _turn.opposite),
+            child: Text(_turn == Side.sente ? 'Sente' : 'Gote'),
+          ),
+        ),
+        IconButton(
+          icon: const Icon(Icons.backspace),
+          tooltip: 'Eraser',
+          isSelected: _mode == EditorPointerMode.edit && _brush == null,
+          color: _mode == EditorPointerMode.edit && _brush == null
+              ? Theme.of(context).colorScheme.primary
+              : null,
+          onPressed: () => setState(() {
+            final erasing = _mode == EditorPointerMode.edit && _brush == null;
+            _mode = erasing ? EditorPointerMode.drag : EditorPointerMode.edit;
+            _brush = null;
+          }),
+        ),
+      ],
+    );
+    final Widget footer = Row(
+      children: [
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            sfen,
+            key: const ValueKey('sfen'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        IconButton(
+          icon: const Icon(Icons.copy),
+          tooltip: 'Copy the SFEN',
+          onPressed: () => Clipboard.setData(ClipboardData(text: sfen)),
+        ),
+      ],
+    );
     return Scaffold(
       appBar: AppBar(
         title: const Text('Editor'),
@@ -238,71 +326,23 @@ class _EditorPageState extends State<EditorPage> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                RulePicker(
-                  rule: _rule,
-                  onChanged: (rule) => setState(() {
-                    _rule = rule;
-                    _brush = null;
-                    _mode = EditorPointerMode.drag;
-                    _setInitialPosition();
-                  }),
-                ),
-                Flexible(
-                  child: TextButton(
-                    onPressed: () => setState(() => _turn = _turn.opposite),
-                    child: Text(_turn == Side.sente ? 'Sente' : 'Gote'),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.backspace),
-                  tooltip: 'Eraser',
-                  isSelected: _mode == EditorPointerMode.edit && _brush == null,
-                  color: _mode == EditorPointerMode.edit && _brush == null
-                      ? Theme.of(context).colorScheme.primary
-                      : null,
-                  onPressed: () => setState(() {
-                    final erasing =
-                        _mode == EditorPointerMode.edit && _brush == null;
-                    _mode = erasing
-                        ? EditorPointerMode.drag
-                        : EditorPointerMode.edit;
-                    _brush = null;
-                  }),
-                ),
-              ],
-            ),
-            Expanded(
-              child: ValueListenableBuilder(
-                valueListenable: appSettings,
-                builder: (context, settings, _) =>
-                    _editor(settings.boardSettings(_rule)),
-              ),
-            ),
-            Row(
-              children: [
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    sfen,
-                    key: const ValueKey('sfen'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.copy),
-                  tooltip: 'Copy the SFEN',
-                  onPressed: () => Clipboard.setData(ClipboardData(text: sfen)),
-                ),
-              ],
-            ),
-          ],
+        child: ValueListenableBuilder(
+          valueListenable: appSettings,
+          builder: (context, settings, _) => LayoutBuilder(
+            builder: (context, constraints) {
+              final beside = constraints.maxWidth > constraints.maxHeight;
+              final editor = _editor(
+                settings.boardSettings(_rule),
+                beside: beside,
+                header: header,
+                footer: footer,
+              );
+              if (beside) return editor;
+              return Column(
+                children: [header, Expanded(child: editor), footer],
+              );
+            },
+          ),
         ),
       ),
     );

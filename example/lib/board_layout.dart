@@ -25,7 +25,8 @@ double fitBoardWidth(
   return max(0, min(maxWidth, inner + border));
 }
 
-/// A board with both hands, above and below it, that fits in the available space.
+/// A board with both hands that fits in the available space: the hands are above and below it, or
+/// at its sides if the space is wide.
 class BoardWithHands extends StatelessWidget {
   const BoardWithHands({
     super.key,
@@ -45,39 +46,94 @@ class BoardWithHands extends StatelessWidget {
     final rule = controller.rule;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final maxHandsHeight = handRoles(rule).isEmpty
-            ? 0.0
-            : 2 *
-                handSquareWidth(rule, constraints.maxWidth) /
-                kSquareAspectRatio;
-        final width = fitBoardWidth(
-          rule,
-          settings,
-          maxWidth: constraints.maxWidth,
-          maxHeight: constraints.maxHeight - maxHandsHeight,
-        );
+        final roles = handRoles(rule).length;
+        final sides = roles > 0 && constraints.maxWidth > constraints.maxHeight;
+        double fit({double reservedWidth = 0, double reservedHeight = 0}) =>
+            fitBoardWidth(
+              rule,
+              settings,
+              maxWidth: constraints.maxWidth - reservedWidth,
+              maxHeight: constraints.maxHeight - reservedHeight,
+            );
+        // Seven pieces on top of each other must fit too.
+        double sideHandWidth(double boardWidth) => min(
+              handSquareWidth(rule, boardWidth),
+              constraints.maxHeight * kSquareAspectRatio / roles,
+            );
+        final double width;
+        if (sides) {
+          width = fit(reservedWidth: 2 * sideHandWidth(fit()));
+        } else if (roles > 0) {
+          width = _widthBetweenHands(rule, constraints, fit);
+        } else {
+          width = fit();
+        }
         Widget hand(Side side) => ShogiHand(
               controller: controller,
               side: side,
               orientation: orientation,
-              squareWidth: handSquareWidth(rule, width),
+              axis: sides ? Axis.vertical : Axis.horizontal,
+              squareWidth:
+                  sides ? sideHandWidth(width) : handSquareWidth(rule, width),
               settings: settings,
             );
+        final board = Shogiboard(
+          controller: controller,
+          width: width,
+          orientation: orientation,
+          settings: settings,
+          onMove: onMove,
+        );
+        if (sides) {
+          return Center(
+            child: SizedBox(
+              height: board.geometry.height + 2 * (settings.border?.width ?? 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                textDirection: TextDirection.ltr,
+                children: [
+                  hand(orientation.opposite),
+                  board,
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    widthFactor: 1,
+                    child: hand(orientation),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         return Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             hand(orientation.opposite),
-            Shogiboard(
-              controller: controller,
-              width: width,
-              orientation: orientation,
-              settings: settings,
-              onMove: onMove,
-            ),
+            board,
             hand(orientation),
           ],
         );
       },
     );
+  }
+
+  /// The largest width of a board that leaves room for the hands above and below it, whose height
+  /// depends on that width.
+  double _widthBetweenHands(
+    Rule rule,
+    BoxConstraints constraints,
+    double Function({double reservedHeight}) fit,
+  ) {
+    final size = dimensions(rule);
+    final border = 2 * (settings.border?.width ?? 0);
+    // Solves board height + 2 * hand height = max height for the width.
+    final width =
+        ((constraints.maxHeight - border) * kSquareAspectRatio * size.files +
+                border * size.ranks) /
+            (size.ranks + 2);
+    if (width / size.files > _maxHandSquareWidth) {
+      return fit(reservedHeight: 2 * _maxHandSquareWidth / kSquareAspectRatio);
+    }
+    return max(0, min(constraints.maxWidth, width));
   }
 }
