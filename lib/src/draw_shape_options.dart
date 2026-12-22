@@ -5,17 +5,17 @@ import 'models.dart';
 ///
 /// When [enable] is true, the user can hold an empty square with one finger
 /// and tap or drag with another to draw [Circle]s and [Arrow]s. Completed
-/// shapes are stored in [ChessboardController.drawnShapes] and can be
-/// cleared with [ChessboardController.clearDrawnShapes].
+/// shapes are stored in [ShogiboardController.drawnShapes] and can be
+/// cleared with [ShogiboardController.clearDrawnShapes].
 ///
 /// Externally supplied shapes (engine arrows, analysis annotations, etc.)
-/// are passed separately via [Chessboard.shapes]; the board renders the
+/// are passed separately via [Shogiboard.shapes]; the board renders the
 /// union of both sets.
 @immutable
 class DrawShapeOptions {
   const DrawShapeOptions({
     this.enable = false,
-    this.newShapeColor = const Color(0xAA15781b), // default to lichess.org green
+    this.newShapeColor = const Color(0xAA15781b), // default to lishogi.org green
   });
 
   /// Whether to enable shape drawing.

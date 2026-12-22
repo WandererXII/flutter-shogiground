@@ -1,16 +1,20 @@
-name: chessground
-description: Chess board UI developed for lichess.org. It has no chess logic inside so it can be used for chess variants.
-version: 11.1.2
-repository: https://github.com/lichess-org/flutter-chessground
+name: shogiground
+description: Shogi board UI developed for lishogi.org. It has no shogi logic inside so it can be used for all lishogi variants.
+version: 0.1.0
+publish_to: none # git dependencies cannot be published
+repository: https://github.com/WandererXII/flutter-shogiground
 funding:
-  - https://lichess.org/patron
+  - https://lishogi.org/patron
 
 environment:
   sdk: '>=3.7.0 <4.0.0'
   flutter: ">=3.29.0"
 
 dependencies:
-  dartchess: ^0.15.0
+  dartshogi:
+    git:
+      url: https://github.com/WandererXII/dartshogi.git
+      ref: e5d70098eb38b2320695c8f572ee5c5d1d03d13f
   flutter:
     sdk: flutter
   meta: ^1.18.0
@@ -24,45 +28,77 @@ dev_dependencies:
 
 flutter:
   assets:
-    - assets/piece_sets/alpha/
-    - assets/piece_sets/anarcandy/
-    - assets/piece_sets/california/
-    - assets/piece_sets/caliente/
-    - assets/piece_sets/cardinal/
-    - assets/piece_sets/cburnett/
-    - assets/piece_sets/celtic/
-    - assets/piece_sets/chess7/
-    - assets/piece_sets/chessnut/
-    - assets/piece_sets/cooke/
-    - assets/piece_sets/companion/
-    - assets/piece_sets/disguised/
-    - assets/piece_sets/dubrovny/
-    - assets/piece_sets/fantasy/
-    - assets/piece_sets/firi/
-    - assets/piece_sets/fresca/
-    - assets/piece_sets/gioco/
-    - assets/piece_sets/governor/
-    - assets/piece_sets/horsey/
-    - assets/piece_sets/icpieces/
-    - assets/piece_sets/kiwen-suwi/
-    - assets/piece_sets/kosal/
-    - assets/piece_sets/leipzig/
-    - assets/piece_sets/letter/
-    - assets/piece_sets/maestro/
-    - assets/piece_sets/merida/
-    - assets/piece_sets/monarchy/
-    - assets/piece_sets/mpchess/
-    - assets/piece_sets/pirouetti/
-    - assets/piece_sets/pixel/
-    - assets/piece_sets/reillycraig/
-    - assets/piece_sets/rhosgfx/
-    - assets/piece_sets/riohacha/
-    - assets/piece_sets/shapes/
-    - assets/piece_sets/shahi-ivory-brown/
-    - assets/piece_sets/spatial/
-    - assets/piece_sets/staunty/
-    - assets/piece_sets/symmetric/
-    - assets/piece_sets/tatiana/
-    - assets/piece_sets/totoy/
-    - assets/piece_sets/xkcd/
+    - assets/piece_sets/standard/1kanji_3d/
+    - assets/piece_sets/standard/2kanji_3d/
+    - assets/piece_sets/standard/alfaerie/
+    - assets/piece_sets/standard/better_8_bit/
+    - assets/piece_sets/standard/characters/
+    - assets/piece_sets/standard/dewitt_1kanji/
+    - assets/piece_sets/standard/dewitt_2kanji/
+    - assets/piece_sets/standard/dewitt_czech/
+    - assets/piece_sets/standard/dobutsu/
+    - assets/piece_sets/standard/engraved_cz/
+    - assets/piece_sets/standard/engraved_cz_bnw/
+    - assets/piece_sets/standard/firi/
+    - assets/piece_sets/standard/glass/
+    - assets/piece_sets/standard/greenwade/
+    - assets/piece_sets/standard/hitomoji/
+    - assets/piece_sets/standard/international/
+    - assets/piece_sets/standard/intl_bnw/
+    - assets/piece_sets/standard/intl_colored_2d/
+    - assets/piece_sets/standard/intl_colored_3d/
+    - assets/piece_sets/standard/intl_monochrome_2d/
+    - assets/piece_sets/standard/intl_portella/
+    - assets/piece_sets/standard/intl_shadowed/
+    - assets/piece_sets/standard/intl_wooden_3d/
+    - assets/piece_sets/standard/joyful/
+    - assets/piece_sets/standard/kanji_brown/
+    - assets/piece_sets/standard/kanji_guide_shadowed/
+    - assets/piece_sets/standard/kanji_light/
+    - assets/piece_sets/standard/kanji_red_wood/
+    - assets/piece_sets/standard/logy_games/
+    - assets/piece_sets/standard/mnemonic/
+    - assets/piece_sets/standard/modernica/
+    - assets/piece_sets/standard/orangain/
+    - assets/piece_sets/standard/pixel/
+    - assets/piece_sets/standard/portella/
+    - assets/piece_sets/standard/portella_2kanji/
+    - assets/piece_sets/standard/ryoko_1kanji/
+    - assets/piece_sets/standard/shogi_bnw/
+    - assets/piece_sets/standard/shogi_cz/
+    - assets/piece_sets/standard/shogi_fcz/
+    - assets/piece_sets/standard/simple_kanji/
+    - assets/piece_sets/standard/vald_opt/
+    - assets/piece_sets/standard/valdivia/
+    - assets/piece_sets/standard/western/
+    - assets/piece_sets/chushogi/alfaerie/
+    - assets/piece_sets/chushogi/better_8_bit/
+    - assets/piece_sets/chushogi/dewitt_1kanji/
+    - assets/piece_sets/chushogi/dewitt_2kanji/
+    - assets/piece_sets/chushogi/dewitt_czech/
+    - assets/piece_sets/chushogi/eigetsu_gyoryu/
+    - assets/piece_sets/chushogi/fcz/
+    - assets/piece_sets/chushogi/firi/
+    - assets/piece_sets/chushogi/greenwade/
+    - assets/piece_sets/chushogi/intl/
+    - assets/piece_sets/chushogi/intl_bnw/
+    - assets/piece_sets/chushogi/mnemonic/
+    - assets/piece_sets/chushogi/ryoko_1kanji/
+    - assets/piece_sets/kyotoshogi/alfaerie/
+    - assets/piece_sets/kyotoshogi/better_8_bit/
+    - assets/piece_sets/kyotoshogi/dewitt_1kanji/
+    - assets/piece_sets/kyotoshogi/dewitt_2kanji/
+    - assets/piece_sets/kyotoshogi/dewitt_czech/
+    - assets/piece_sets/kyotoshogi/dobutsu/
+    - assets/piece_sets/kyotoshogi/greenwade/
+    - assets/piece_sets/kyotoshogi/international/
+    - assets/piece_sets/kyotoshogi/intl/
+    - assets/piece_sets/kyotoshogi/joyful/
+    - assets/piece_sets/kyotoshogi/kanji/
+    - assets/piece_sets/kyotoshogi/logy_games/
+    - assets/piece_sets/kyotoshogi/mnemonic/
+    - assets/piece_sets/kyotoshogi/orangain/
+    - assets/piece_sets/kyotoshogi/ryoko_1kanji/
+    - assets/piece_sets/kyotoshogi/simple_kanji/
+    - assets/piece_sets/dobutsu/dobutsu/
     - assets/boards/

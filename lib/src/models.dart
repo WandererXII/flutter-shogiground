@@ -1,5 +1,7 @@
-import 'package:dartchess/dartchess.dart';
+import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/widgets.dart';
+
+import 'piece_set.dart';
 
 /// The side that can interact with the board.
 enum PlayerSide {
@@ -11,32 +13,38 @@ enum PlayerSide {
   /// This is used for games where both players can move the pieces as in over-the-board games.
   both,
 
-  /// Only white side can interact with the board.
-  white,
+  /// Only sente can interact with the board.
+  sente,
 
-  /// Only black side can interact with the board.
-  black,
+  /// Only gote can interact with the board.
+  gote,
 }
 
-/// Game data for an interactive chessboard.
+/// Game data for an interactive shogiboard.
 @immutable
 class GameData {
   /// Creates a new [GameData] with the provided values.
   const GameData({
-    required this.fen,
+    this.rule = Rule.shogi,
+    required this.sfen,
     required this.playerSide,
     required this.sideToMove,
     required this.validMoves,
+    this.validDrops = const {},
     this.lastMove,
-    this.kingSquareInCheck,
-    this.validDropSquares,
+    this.checks = const {},
   });
 
-  /// The board position as a FEN string.
-  final String fen;
+  /// The shogi variant, which decides the board dimensions and the pieces.
+  final Rule rule;
 
-  /// The last move played, used to highlight the origin and destination squares.
-  final Move? lastMove;
+  /// The position as an SFEN string.
+  ///
+  /// It can be a full SFEN or its board part alone.
+  final String sfen;
+
+  /// The last move or drop played, used to highlight the corresponding squares.
+  final MoveOrDrop? lastMove;
 
   /// Side that is allowed to move.
   final PlayerSide playerSide;
@@ -44,20 +52,23 @@ class GameData {
   /// Side which is to move.
   final Side sideToMove;
 
-  /// The king square in check. If non-null, the king of the side to move is in check and will be highlighted.
-  final Square? kingSquareInCheck;
+  /// Squares of the royal pieces in check, to be highlighted.
+  ///
+  /// There can be several of them in chushogi.
+  final Set<Square> checks;
 
   /// Set of moves allowed to be played by current side to move.
+  ///
+  /// If a square is one of its own destinations, the move is played by tapping the selected piece
+  /// again. This is meant for the second step of a lion in chushogi.
   final ValidMoves validMoves;
 
-  /// Set of squares where the current side to move can drop a piece, for variants such as Crazyhouse.
-  final ValidDropSquares? validDropSquares;
+  /// Set of drops allowed to be played by current side to move.
+  ///
+  /// In kyotoshogi, where a piece can be dropped on either side, the destinations of one of its two
+  /// roles are enough and apply to both. If both roles are given each has its own destinations.
+  final ValidDrops validDrops;
 }
-
-/// Describes a set of piece assets.
-///
-/// The [PieceAssets] must be complete with all the pieces for both sides.
-typedef PieceAssets = Map<PieceKind, AssetImage>;
 
 /// Representation of the piece positions on a board.
 typedef Pieces = Map<Square, Piece>;
@@ -65,10 +76,10 @@ typedef Pieces = Map<Square, Piece>;
 /// Sets of each valid destinations for an origin square.
 typedef ValidMoves = Map<Square, Set<Square>>;
 
-/// Set of squares where a piece can be dropped in variants such as Crazyhouse.
-typedef ValidDropSquares = Set<Square>;
+/// Sets of each valid destinations for a role in hand.
+typedef ValidDrops = Map<Role, Set<Square>>;
 
-/// Square highlight color or image on the chessboard.
+/// Square highlight color or image on the shogiboard.
 @immutable
 class HighlightDetails {
   const HighlightDetails({this.solidColor, this.image})
@@ -93,7 +104,7 @@ class HighlightDetails {
   int get hashCode => Object.hash(solidColor, image);
 }
 
-/// A chess move annotation represented by a symbol and a color.
+/// A move annotation represented by a symbol and a color.
 @immutable
 class Annotation {
   const Annotation({required this.symbol, required this.color, this.duration});

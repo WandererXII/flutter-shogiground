@@ -5,9 +5,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import 'models.dart';
+import 'piece_set.dart';
 
-/// A singleton cache for chess piece images.
+/// A singleton cache for shogi piece images.
 ///
 /// This is useful to avoid using the global flutter image cache and the standard
 /// [Image] widget which can be unpredictable, and can cause images to blink.
@@ -22,7 +22,7 @@ import 'models.dart';
 /// final PieceAssets assets = getPieceAssets();
 /// final devicePixelRatio = WidgetsBinding
 ///         .instance.platformDispatcher.implicitView?.devicePixelRatio ?? 1.0;
-/// await ChessgroundImages.instance.loadAll(assets, devicePixelRatio: devicePixelRatio);
+/// await ShogigroundImages.instance.loadAll(assets, devicePixelRatio: devicePixelRatio);
 /// ```
 ///
 /// The [PieceWidget] class will display the piece image using the [RawImage]
@@ -30,10 +30,10 @@ import 'models.dart';
 ///
 /// This is the responsibility of the user to dispose of the cache when it is no
 /// longer needed, or when changing the piece set, using the [clear] method.
-class ChessgroundImages {
-  ChessgroundImages._();
+class ShogigroundImages {
+  ShogigroundImages._();
 
-  static final instance = ChessgroundImages._();
+  static final instance = ShogigroundImages._();
 
   final Map<AssetImage, _ImageEntry> _assets = {};
 
@@ -137,7 +137,7 @@ class ChessgroundImages {
   }
 }
 
-/// Individual entry in the [ChessgroundImages] cache.
+/// Individual entry in the [ShogigroundImages] cache.
 ///
 /// This class owns the [ui.Image] object, which can be disposed of using the
 /// [dispose] method.

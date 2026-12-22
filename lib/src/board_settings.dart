@@ -1,8 +1,9 @@
+import 'package:dartshogi/dartshogi.dart' show Side;
 import 'package:flutter/widgets.dart';
 
 import 'board_color_scheme.dart';
-import 'models.dart';
 import 'piece_set.dart';
+import 'coordinates.dart';
 import 'draw_shape_options.dart';
 
 /// Describes how moves are made on an interactive board.
@@ -18,15 +19,26 @@ enum PieceShiftMethod {
 }
 
 /// Describes how pieces on the board are oriented.
+///
+/// In most piece sets the direction a piece points to is the only thing that tells the sides
+/// apart, so [facingUser] and [sideToPlay] are only useful with the few sets that draw each side
+/// differently.
 enum PieceOrientationBehavior {
-  /// Pieces are always facing user (the default).
+  /// Pieces are always facing user.
   facingUser,
 
-  /// Opponent's pieces are upside down, for over the board play face to face.
+  /// Opponent's pieces are upside down (the default).
   opponentUpsideDown,
 
   /// Piece orientation matches side to play, for over the board play where each user grabs the device in turn.
-  sideToPlay,
+  sideToPlay;
+
+  /// Whether the pieces of the [side] face up, on a board seen from [orientation].
+  bool isFacingUp(Side side, {required Side orientation, Side? sideToMove}) => switch (this) {
+    facingUser => true,
+    opponentUpsideDown => side == orientation,
+    sideToPlay => sideToMove != orientation.opposite,
+  };
 }
 
 /// Describes the kind of drag target highlighted on the board when dragging a piece.
@@ -77,11 +89,11 @@ class BoardBorder {
 /// This is meant for fixed settings that don't change during a game. Sensible defaults are
 /// provided.
 @immutable
-class ChessboardSettings {
-  const ChessboardSettings({
+class ShogiboardSettings {
+  const ShogiboardSettings({
     // theme
-    this.colorScheme = ChessboardColorScheme.brown,
-    this.pieceAssets = PieceSet.cburnettAssets,
+    this.colorScheme = ShogiboardColorScheme.natural,
+    this.pieceAssets = kDefaultPieceAssets,
     // visual settings
     this.border,
     this.borderRadius = BorderRadius.zero,
@@ -90,6 +102,8 @@ class ChessboardSettings {
     this.contrast = 1.0,
     this.hue = 0.0,
     this.enableCoordinates = true,
+    this.fileNotation = CoordinateNotation.numeric,
+    this.rankNotation = CoordinateNotation.numeric,
     this.animationDuration = const Duration(milliseconds: 250),
     this.showLastMove = true,
     this.showValidMoves = true,
@@ -97,24 +111,19 @@ class ChessboardSettings {
     this.dragFeedbackScale = 2.0,
     this.dragFeedbackOffset = const Offset(0.0, -1.0),
     this.dragTargetKind = DragTargetKind.circle,
-    this.pieceOrientationBehavior = PieceOrientationBehavior.facingUser,
+    this.pieceOrientationBehavior = PieceOrientationBehavior.opponentUpsideDown,
 
     // shape drawing
     this.drawShape = const DrawShapeOptions(),
 
     // behavior settings
-    this.enableDrops = false,
     this.enablePremoves = true,
-    this.enablePremoveCastling = true,
-    this.autoQueenPromotion = false,
-    this.autoQueenPromotionOnPremove = true,
     this.pieceShiftMethod = PieceShiftMethod.either,
     this.moveOnRelease = false,
-    this.canPromoteToKing = false,
   });
 
   /// Theme of the board
-  final ChessboardColorScheme colorScheme;
+  final ShogiboardColorScheme colorScheme;
 
   /// Piece set
   final PieceAssets pieceAssets;
@@ -148,6 +157,12 @@ class ChessboardSettings {
   /// Whether to show board coordinates
   final bool enableCoordinates;
 
+  /// Notation of the file coordinates, displayed along the top edge.
+  final CoordinateNotation fileNotation;
+
+  /// Notation of the rank coordinates, displayed along the right edge.
+  final CoordinateNotation rankNotation;
+
   /// Piece animation duration
   final Duration animationDuration;
 
@@ -172,22 +187,8 @@ class ChessboardSettings {
   /// Controls if any pieces are displayed upside down.
   final PieceOrientationBehavior pieceOrientationBehavior;
 
-  /// Whether drop moves are enabled (for variants such as Crazyhouse).
-  final bool enableDrops;
-
   /// Whether premoves are enabled.
   final bool enablePremoves;
-
-  /// Whether castling is enabled with a premove.
-  final bool enablePremoveCastling;
-
-  /// If true the promotion selector won't appear and pawn will be promoted
-  /// automatically to queen.
-  final bool autoQueenPromotion;
-
-  /// If true the promotion selector won't appear and pawn will be promoted
-  /// automatically to queen only if the premove is confirmed
-  final bool autoQueenPromotionOnPremove;
 
   /// Controls how moves are made.
   final PieceShiftMethod pieceShiftMethod;
@@ -205,13 +206,10 @@ class ChessboardSettings {
   /// This has no effect on drag-and-drop, which always commits on release.
   final bool moveOnRelease;
 
-  /// Whether the pawn can be promoted to a king (for example in Antichess).
-  final bool canPromoteToKing;
-
   /// Options that control the shape drawing gesture (enable/disable and color).
   ///
-  /// Drawn shapes are stored in [ChessboardController] and can be cleared with
-  /// [ChessboardController.clearDrawnShapes].
+  /// Drawn shapes are stored in [ShogiboardController] and can be cleared with
+  /// [ShogiboardController.clearDrawnShapes].
   final DrawShapeOptions drawShape;
 
   @override
@@ -222,7 +220,7 @@ class ChessboardSettings {
     if (other.runtimeType != runtimeType) {
       return false;
     }
-    return other is ChessboardSettings &&
+    return other is ShogiboardSettings &&
         other.colorScheme == colorScheme &&
         other.pieceAssets == pieceAssets &&
         other.border == border &&
@@ -232,6 +230,8 @@ class ChessboardSettings {
         other.contrast == contrast &&
         other.hue == hue &&
         other.enableCoordinates == enableCoordinates &&
+        other.fileNotation == fileNotation &&
+        other.rankNotation == rankNotation &&
         other.animationDuration == animationDuration &&
         other.showLastMove == showLastMove &&
         other.showValidMoves == showValidMoves &&
@@ -240,14 +240,9 @@ class ChessboardSettings {
         other.dragFeedbackOffset == dragFeedbackOffset &&
         other.dragTargetKind == dragTargetKind &&
         other.pieceOrientationBehavior == pieceOrientationBehavior &&
-        other.enableDrops == enableDrops &&
         other.enablePremoves == enablePremoves &&
-        other.enablePremoveCastling == enablePremoveCastling &&
-        other.autoQueenPromotion == autoQueenPromotion &&
-        other.autoQueenPromotionOnPremove == autoQueenPromotionOnPremove &&
         other.pieceShiftMethod == pieceShiftMethod &&
         other.moveOnRelease == moveOnRelease &&
-        other.canPromoteToKing == canPromoteToKing &&
         other.drawShape == drawShape;
   }
 
@@ -262,6 +257,8 @@ class ChessboardSettings {
     contrast,
     hue,
     enableCoordinates,
+    fileNotation,
+    rankNotation,
     animationDuration,
     showLastMove,
     showValidMoves,
@@ -270,19 +267,14 @@ class ChessboardSettings {
     dragFeedbackOffset,
     dragTargetKind,
     pieceOrientationBehavior,
-    enableDrops,
     enablePremoves,
-    enablePremoveCastling,
-    autoQueenPromotion,
-    autoQueenPromotionOnPremove,
     pieceShiftMethod,
     moveOnRelease,
-    canPromoteToKing,
     drawShape,
   ]);
 
-  ChessboardSettings copyWith({
-    ChessboardColorScheme? colorScheme,
+  ShogiboardSettings copyWith({
+    ShogiboardColorScheme? colorScheme,
     double? brightness,
     double? contrast,
     double? hue,
@@ -291,6 +283,8 @@ class ChessboardSettings {
     BorderRadiusGeometry? borderRadius,
     List<BoxShadow>? boxShadow,
     bool? enableCoordinates,
+    CoordinateNotation? fileNotation,
+    CoordinateNotation? rankNotation,
     Duration? animationDuration,
     bool? showLastMove,
     bool? showValidMoves,
@@ -299,17 +293,12 @@ class ChessboardSettings {
     Offset? dragFeedbackOffset,
     DragTargetKind? dragTargetKind,
     PieceOrientationBehavior? pieceOrientationBehavior,
-    bool? enableDrops,
     bool? enablePremoves,
-    bool? enablePremoveCastling,
-    bool? autoQueenPromotion,
-    bool? autoQueenPromotionOnPremove,
     PieceShiftMethod? pieceShiftMethod,
     bool? moveOnRelease,
-    bool? canPromoteToKing,
     DrawShapeOptions? drawShape,
   }) {
-    return ChessboardSettings(
+    return ShogiboardSettings(
       colorScheme: colorScheme ?? this.colorScheme,
       brightness: brightness ?? this.brightness,
       contrast: contrast ?? this.contrast,
@@ -319,6 +308,8 @@ class ChessboardSettings {
       borderRadius: borderRadius ?? this.borderRadius,
       boxShadow: boxShadow ?? this.boxShadow,
       enableCoordinates: enableCoordinates ?? this.enableCoordinates,
+      fileNotation: fileNotation ?? this.fileNotation,
+      rankNotation: rankNotation ?? this.rankNotation,
       animationDuration: animationDuration ?? this.animationDuration,
       showLastMove: showLastMove ?? this.showLastMove,
       showValidMoves: showValidMoves ?? this.showValidMoves,
@@ -327,32 +318,27 @@ class ChessboardSettings {
       dragFeedbackOffset: dragFeedbackOffset ?? this.dragFeedbackOffset,
       dragTargetKind: dragTargetKind ?? this.dragTargetKind,
       pieceOrientationBehavior: pieceOrientationBehavior ?? this.pieceOrientationBehavior,
-      enableDrops: enableDrops ?? this.enableDrops,
       enablePremoves: enablePremoves ?? this.enablePremoves,
-      enablePremoveCastling: enablePremoveCastling ?? this.enablePremoveCastling,
-      autoQueenPromotionOnPremove: autoQueenPromotionOnPremove ?? this.autoQueenPromotionOnPremove,
-      autoQueenPromotion: autoQueenPromotion ?? this.autoQueenPromotion,
       pieceShiftMethod: pieceShiftMethod ?? this.pieceShiftMethod,
       moveOnRelease: moveOnRelease ?? this.moveOnRelease,
-      canPromoteToKing: canPromoteToKing ?? this.canPromoteToKing,
       drawShape: drawShape ?? this.drawShape,
     );
   }
 }
 
-/// Visual settings for a [StaticChessboard].
+/// Visual settings for a [StaticShogiboard].
 ///
-/// This is the non-interactive counterpart of [ChessboardSettings]: it exposes
+/// This is the non-interactive counterpart of [ShogiboardSettings]: it exposes
 /// only the options that are meaningful for a board the user cannot play on
 /// (no premoves, drag, promotion, shift method, etc.).
 ///
-/// Use [StaticChessboardSettings.fromBoardSettings] to derive one from an
-/// existing [ChessboardSettings].
+/// Use [StaticShogiboardSettings.fromBoardSettings] to derive one from an
+/// existing [ShogiboardSettings].
 @immutable
-class StaticChessboardSettings {
-  const StaticChessboardSettings({
-    this.colorScheme = ChessboardColorScheme.brown,
-    this.pieceAssets = PieceSet.cburnettAssets,
+class StaticShogiboardSettings {
+  const StaticShogiboardSettings({
+    this.colorScheme = ShogiboardColorScheme.natural,
+    this.pieceAssets = kDefaultPieceAssets,
     this.border,
     this.borderRadius = BorderRadius.zero,
     this.boxShadow = const <BoxShadow>[],
@@ -360,16 +346,18 @@ class StaticChessboardSettings {
     this.contrast = 1.0,
     this.hue = 0.0,
     this.enableCoordinates = false,
+    this.fileNotation = CoordinateNotation.numeric,
+    this.rankNotation = CoordinateNotation.numeric,
     this.animationDuration = const Duration(milliseconds: 200),
     this.showLastMove = true,
     this.blindfoldMode = false,
-    this.pieceOrientationBehavior = PieceOrientationBehavior.facingUser,
+    this.pieceOrientationBehavior = PieceOrientationBehavior.opponentUpsideDown,
   });
 
-  /// Derives static settings from a full [ChessboardSettings], keeping only the
+  /// Derives static settings from a full [ShogiboardSettings], keeping only the
   /// options relevant to a non-interactive board.
-  factory StaticChessboardSettings.fromBoardSettings(ChessboardSettings settings) {
-    return StaticChessboardSettings(
+  factory StaticShogiboardSettings.fromBoardSettings(ShogiboardSettings settings) {
+    return StaticShogiboardSettings(
       colorScheme: settings.colorScheme,
       pieceAssets: settings.pieceAssets,
       border: settings.border,
@@ -379,6 +367,8 @@ class StaticChessboardSettings {
       contrast: settings.contrast,
       hue: settings.hue,
       enableCoordinates: settings.enableCoordinates,
+      fileNotation: settings.fileNotation,
+      rankNotation: settings.rankNotation,
       animationDuration: settings.animationDuration,
       showLastMove: settings.showLastMove,
       blindfoldMode: settings.blindfoldMode,
@@ -387,7 +377,7 @@ class StaticChessboardSettings {
   }
 
   /// Theme of the board
-  final ChessboardColorScheme colorScheme;
+  final ShogiboardColorScheme colorScheme;
 
   /// Piece set
   final PieceAssets pieceAssets;
@@ -413,6 +403,12 @@ class StaticChessboardSettings {
   /// Whether to show board coordinates
   final bool enableCoordinates;
 
+  /// Notation of the file coordinates, displayed along the top edge.
+  final CoordinateNotation fileNotation;
+
+  /// Notation of the rank coordinates, displayed along the right edge.
+  final CoordinateNotation rankNotation;
+
   /// Piece animation duration (pieces animate when the position changes)
   final Duration animationDuration;
 
@@ -425,8 +421,8 @@ class StaticChessboardSettings {
   /// Controls if any pieces are displayed upside down.
   final PieceOrientationBehavior pieceOrientationBehavior;
 
-  StaticChessboardSettings copyWith({
-    ChessboardColorScheme? colorScheme,
+  StaticShogiboardSettings copyWith({
+    ShogiboardColorScheme? colorScheme,
     PieceAssets? pieceAssets,
     BoardBorder? border,
     BorderRadiusGeometry? borderRadius,
@@ -435,12 +431,14 @@ class StaticChessboardSettings {
     double? contrast,
     double? hue,
     bool? enableCoordinates,
+    CoordinateNotation? fileNotation,
+    CoordinateNotation? rankNotation,
     Duration? animationDuration,
     bool? showLastMove,
     bool? blindfoldMode,
     PieceOrientationBehavior? pieceOrientationBehavior,
   }) {
-    return StaticChessboardSettings(
+    return StaticShogiboardSettings(
       colorScheme: colorScheme ?? this.colorScheme,
       pieceAssets: pieceAssets ?? this.pieceAssets,
       border: border ?? this.border,
@@ -450,6 +448,8 @@ class StaticChessboardSettings {
       contrast: contrast ?? this.contrast,
       hue: hue ?? this.hue,
       enableCoordinates: enableCoordinates ?? this.enableCoordinates,
+      fileNotation: fileNotation ?? this.fileNotation,
+      rankNotation: rankNotation ?? this.rankNotation,
       animationDuration: animationDuration ?? this.animationDuration,
       showLastMove: showLastMove ?? this.showLastMove,
       blindfoldMode: blindfoldMode ?? this.blindfoldMode,
@@ -465,7 +465,7 @@ class StaticChessboardSettings {
     if (other.runtimeType != runtimeType) {
       return false;
     }
-    return other is StaticChessboardSettings &&
+    return other is StaticShogiboardSettings &&
         other.colorScheme == colorScheme &&
         other.pieceAssets == pieceAssets &&
         other.border == border &&
@@ -475,6 +475,8 @@ class StaticChessboardSettings {
         other.contrast == contrast &&
         other.hue == hue &&
         other.enableCoordinates == enableCoordinates &&
+        other.fileNotation == fileNotation &&
+        other.rankNotation == rankNotation &&
         other.animationDuration == animationDuration &&
         other.showLastMove == showLastMove &&
         other.blindfoldMode == blindfoldMode &&
@@ -492,6 +494,8 @@ class StaticChessboardSettings {
     contrast,
     hue,
     enableCoordinates,
+    fileNotation,
+    rankNotation,
     animationDuration,
     showLastMove,
     blindfoldMode,

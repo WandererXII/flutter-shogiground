@@ -1,28 +1,24 @@
 import 'dart:async';
-import 'package:chessground/src/widgets/geometry.dart';
-import 'package:dartchess/dartchess.dart';
+import 'geometry.dart';
+import 'package:dartshogi/dartshogi.dart' show Square;
 import 'package:flutter/widgets.dart';
 import '../models.dart';
 
 /// A widget that displays an annotation of a square on the board.
 ///
 /// This is typically used to display move annotations, such as "!!" or "??".
-class BoardAnnotation extends StatefulWidget with ChessboardGeometry {
+class BoardAnnotation extends StatefulWidget {
   const BoardAnnotation({
     required this.annotation,
-    required this.size,
-    required this.orientation,
+    required this.geometry,
     required this.square,
     super.key,
   });
 
   final Annotation annotation;
 
-  @override
-  final double size;
-
-  @override
-  final Side orientation;
+  /// The geometry of the board.
+  final ShogiboardGeometry geometry;
 
   final Square square;
 
@@ -61,14 +57,12 @@ class _BoardAnnotationState extends State<BoardAnnotation> {
 
   @override
   Widget build(BuildContext context) {
-    final squareOffset = widget.squareOffset(widget.square);
-    final size = widget.squareSize * 0.48;
-    final onRightEdge =
-        widget.orientation == Side.white
-            ? widget.square.file == File.h
-            : widget.square.file == File.a;
-    final offset = squareOffset.translate(
-      onRightEdge ? widget.squareSize - (size * 0.9) : widget.squareSize - (size * 0.7),
+    final geometry = widget.geometry;
+    final squareRect = geometry.squareRect(widget.square);
+    final size = geometry.squareSize.shortestSide * 0.48;
+    final onRightEdge = geometry.columnOf(widget.square) == geometry.files - 1;
+    final offset = squareRect.topRight.translate(
+      onRightEdge ? -(size * 0.9) : -(size * 0.7),
       -(size * 0.3),
     );
     return Positioned(

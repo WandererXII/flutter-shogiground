@@ -1,92 +1,63 @@
-import 'package:chessground/src/widgets/geometry.dart';
-import 'package:dartchess/dartchess.dart';
+import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/widgets.dart';
-import '../models.dart';
+import '../piece_set.dart';
+import 'geometry.dart';
 import 'piece.dart';
 
-/// A widget that allows the user to select a promotion piece.
+/// A widget that allows the user to choose whether a piece promotes.
 ///
-/// This widget should be displayed when a pawn reaches the last rank and must be
-/// promoted. The user can select a piece to promote to by tapping on one of
-/// the pieces displayed in the widget. Normally there are 4 pieces to choose from (queen, rook, bishop and knight), but a king can also be included as an option if `canPromoteToKing` is true (for example in Antichess).
-/// Promotion can be canceled by tapping outside the promotion widget.
-class PromotionSelector extends StatelessWidget with ChessboardGeometry {
+/// This widget should be displayed when a move can promote but does not have to, or when a piece
+/// can be dropped on either side. The promoted piece is shown on the destination square and the
+/// unpromoted one next to it. The choice can be canceled by tapping outside of both pieces.
+class PromotionSelector extends StatelessWidget {
   const PromotionSelector({
     super.key,
-    required this.move,
-    required this.color,
-    required this.size,
-    required this.orientation,
-    required this.piecesUpsideDown,
+    required this.square,
+    required this.piece,
+    required this.promotedPiece,
+    required this.geometry,
+    required this.facingUp,
     required this.onSelect,
     required this.onCancel,
     required this.pieceAssets,
-    required this.canPromoteToKing,
   });
 
-  /// The move that is being promoted.
-  final NormalMove move;
+  /// The square the piece is moving to.
+  final Square square;
 
-  /// The color of the pieces to display.
-  final Side color;
+  /// The unpromoted piece.
+  final Piece piece;
+
+  /// The promoted piece.
+  final Piece promotedPiece;
 
   /// The piece assets to use.
   final PieceAssets pieceAssets;
 
-  /// Whether the pawn can be promoted to a king (possible for example in Antichess).
-  final bool canPromoteToKing;
+  /// The geometry of the board.
+  final ShogiboardGeometry geometry;
 
-  @override
-  final double size;
+  /// Whether the pieces point to the top of the screen.
+  final bool facingUp;
 
-  @override
-  final Side orientation;
-
-  /// If `true` the pieces are displayed rotated by 180 degrees.
-  final bool piecesUpsideDown;
-
-  /// Callback when a piece is selected.
-  final void Function(Role) onSelect;
+  /// Called with `true` if the promoted piece is selected, `false` for the unpromoted one.
+  final void Function(bool promotion) onSelect;
 
   /// Callback when the promotion is canceled.
   final void Function() onCancel;
 
-  /// The square the pawn is moving to.
-  Square get square => move.to;
-
   @override
   Widget build(BuildContext context) {
-    final isPromotionSquareAtTop =
-        orientation == Side.white && square.rank == Rank.eighth ||
-        orientation == Side.black && square.rank == Rank.first;
+    final squareSize = geometry.squareSize;
+    final offset = geometry.squareOffset(square);
 
-    final topRoles = [
-      Role.queen,
-      Role.knight,
-      Role.rook,
-      Role.bishop,
-      if (canPromoteToKing) Role.king,
-    ];
-
-    final roles = isPromotionSquareAtTop ? topRoles : topRoles.reversed.toList(growable: false);
-    final pieces = roles
-        .map((role) => Piece(color: color, role: role, promoted: true))
-        .toList(growable: false);
-
-    final anchorSquare =
-        isPromotionSquareAtTop
-            ? square
-            : Square.fromCoords(
-              square.file,
-              orientation == Side.white
-                  ? (pieces.length == 4 ? Rank.fourth : Rank.fifth)
-                  : (pieces.length == 4 ? Rank.fifth : Rank.fourth),
-            );
-
-    final offset = squareOffset(anchorSquare);
+    // The promoted piece is always on the destination square, with the other one below it unless
+    // that is outside of the board.
+    final isLastRow = geometry.rowOf(square) == geometry.ranks - 1;
+    final choices = isLastRow ? const [false, true] : const [true, false];
 
     return GestureDetector(
-      onTap: () => onCancel(),
+      onTap: onCancel,
       child: Container(
         width: double.infinity,
         height: double.infinity,
@@ -95,48 +66,37 @@ class PromotionSelector extends StatelessWidget with ChessboardGeometry {
           alignment: Alignment.topLeft,
           children: [
             Positioned(
-              width: squareSize,
-              height: squareSize * pieces.length,
               left: offset.dx,
-              top: offset.dy,
+              top: isLastRow ? offset.dy - squareSize.height : offset.dy,
               child: Column(
-                children: pieces
-                    .map((Piece piece) {
-                      return GestureDetector(
-                        onTap: () => onSelect(piece.role),
-                        child: Stack(
-                          alignment: Alignment.topLeft,
-                          children: [
-                            Container(
-                              width: squareSize,
-                              height: squareSize,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(color: Color(0xFFb0b0b0)),
-                                  BoxShadow(
-                                    color: Color(0xFF808080),
-                                    blurRadius: 25.0,
-                                    spreadRadius: -3.0,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Positioned(
-                              left: 5.0,
-                              top: 5.0,
-                              child: PieceWidget(
-                                piece: piece,
-                                size: squareSize - 10.0,
-                                pieceAssets: pieceAssets,
-                                upsideDown: piecesUpsideDown,
-                              ),
+                children: [
+                  for (final promotion in choices)
+                    GestureDetector(
+                      onTap: () => onSelect(promotion),
+                      child: Container(
+                        width: squareSize.width,
+                        height: squareSize.height,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(color: Color(0xFFb0b0b0)),
+                            BoxShadow(
+                              color: Color(0xFF808080),
+                              blurRadius: 25.0,
+                              spreadRadius: -3.0,
                             ),
                           ],
                         ),
-                      );
-                    })
-                    .toList(growable: false),
+                        child: PieceWidget(
+                          piece: promotion ? promotedPiece : piece,
+                          size: squareSize * 0.85,
+                          pieceAssets: pieceAssets,
+                          facingUp: facingUp,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ],

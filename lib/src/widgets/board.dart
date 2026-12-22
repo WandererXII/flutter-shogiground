@@ -1,23 +1,24 @@
 import 'dart:async';
 import 'dart:ui' as ui;
-import 'package:chessground/src/widgets/geometry.dart';
-import 'package:dartchess/dartchess.dart';
+import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import 'board_border.dart';
 import 'board_controller.dart';
 import 'board_painter.dart';
+import 'background.dart';
 import 'color_filter.dart';
-import 'positioned_square.dart';
-import 'explosion.dart';
+import 'geometry.dart';
 import 'promotion.dart';
 import 'shape.dart';
 import 'board_annotation.dart';
 import 'static_board.dart';
 import '../images.dart';
 import '../models.dart';
+import '../piece_set.dart';
 import '../premove.dart';
+import '../sfen.dart';
 import '../board_settings.dart';
 
 /// Number of logical pixels that have to be dragged before a drag starts.
@@ -25,54 +26,113 @@ const double _kDragDistanceThreshold = 3.0;
 
 const _kCancelShapesDoubleTapDelay = Duration(milliseconds: 200);
 
-/// A chessboard widget.
+/// A shogiboard widget.
 ///
-/// This widget is primarily used to display a chessboard with interactive pieces.
+/// This widget is primarily used to display a shogiboard with interactive pieces.
 ///
-/// For a view-only board, see also [StaticChessboard].
-class Chessboard extends StatefulWidget with ChessboardGeometry {
-  /// Creates a new chessboard widget with interactive pieces.
+/// For a view-only board, see also [StaticShogiboard].
+///
+/// ## Drops
+///
+/// Put a [ShogiHand] with the same controller anywhere in the same overlay as the board to let the
+/// user drop pieces, by tap or by drag and drop. The destinations are in [GameData.validDrops].
+///
+/// ## Moves in two steps
+///
+/// In chushogi the lion, and the pieces with some of its power, can move twice in a turn. The board
+/// does not know about it: [onMove] is called with a plain [NormalMove] for each step, and the app
+/// decides what to do after the first one:
+///
+/// ```dart
+/// void onMove(MoveOrDrop move, {bool? viaDragAndDrop}) {
+///   final first = firstStep;
+///   if (move is! NormalMove) return;
+///   // Empty if this is not the first step of a piece that can move twice.
+///   final dests = position.secondLionStepDests(move.from, move.to);
+///   if (first == null && dests.isNotEmpty) {
+///     firstStep = move;
+///     final pieces = readBoardSfen(Rule.chushogi, makeSfen(position));
+///     pieces[move.to] = pieces.remove(move.from)!;
+///     controller.updatePosition(
+///       GameData(
+///         rule: Rule.chushogi,
+///         sfen: writeBoardSfen(Rule.chushogi, pieces),
+///         // It is still the turn of the same side, and only the lion can move.
+///         playerSide: playerSide,
+///         sideToMove: position.turn,
+///         validMoves: {
+///           move.to: {...dests.squares, move.to},
+///         },
+///         lastMove: move,
+///       ),
+///     );
+///     controller.selectSquare(move.to);
+///   } else if (first == null) {
+///     play(move);
+///   } else {
+///     firstStep = null;
+///     play(
+///       move.to == first.to
+///           ? first
+///           : NormalMove(from: first.from, midStep: first.to, to: move.to),
+///     );
+///   }
+/// }
+/// ```
+///
+/// A square can be one of its own destinations in [GameData.validMoves], like above. Tapping the
+/// piece once it is selected then calls [onMove] with a move from the square to itself, which here
+/// ends the turn after a single step. To cancel the first step, update the controller with the
+/// previous game data.
+class Shogiboard extends StatefulWidget {
+  /// Creates a new shogiboard widget with interactive pieces.
   ///
   /// Provide a [controller] to control the board position and game state.
   ///
-  /// [onMove] is called when the user completes a move, including after a
-  /// promotion piece has been selected. The promotion role is already set on
-  /// the [Move] at that point.
+  /// The board is [width] wide. Its height depends on the dimensions of the
+  /// variant, given by the [GameData.rule] of the controller.
+  ///
+  /// [onMove] is called when the user completes a move or a drop, including after
+  /// the user has chosen whether to promote. [NormalMove.promotion] is already
+  /// set at that point.
   ///
   /// To make the board non-interactive (e.g. at the end of a game), drive the
   /// [controller] with game data whose `playerSide` is [PlayerSide.none]. For a
-  /// fully static board, use [StaticChessboard] instead.
-  const Chessboard({
+  /// fully static board, use [StaticShogiboard] instead.
+  const Shogiboard({
     super.key,
-    required double size,
+    required this.width,
     required this.controller,
-    this.settings = const ChessboardSettings(),
+    this.settings = const ShogiboardSettings(),
     required this.orientation,
     this.onMove,
     this.onTouchedSquare,
     this.shapes = const {},
     this.annotations = const {},
-  }) : _size = size;
+  });
 
-  final double _size;
+  /// Visual width of the board in logical pixels, including the optional border.
+  final double width;
 
-  /// Size of the board in logical pixels.
-  @override
-  double get size => _size - (settings.border?.width ?? 0) * 2;
+  /// Geometry of the board, excluding the optional border.
+  ShogiboardGeometry get geometry => ShogiboardGeometry.fromRule(
+    controller.game.rule,
+    width: width - (settings.border?.width ?? 0) * 2,
+    orientation: orientation,
+  );
 
   /// Side by which the board is oriented.
-  @override
   final Side orientation;
 
   /// Settings that control the theme and behavior of the board.
-  final ChessboardSettings settings;
+  final ShogiboardSettings settings;
 
   /// Controller that drives the board position, game state, and piece animations.
-  final ChessboardController controller;
+  final ShogiboardController controller;
 
-  /// Called after the user completes a move, including after a promotion piece
-  /// has been selected. The promotion role is already set on the [Move].
-  final void Function(Move, {bool? viaDragAndDrop})? onMove;
+  /// Called after the user completes a move or a drop, including after the user has chosen whether
+  /// to promote. [NormalMove.promotion] is already set.
+  final void Function(MoveOrDrop, {bool? viaDragAndDrop})? onMove;
 
   /// Callback called after a square has been touched.
   ///
@@ -95,21 +155,28 @@ class Chessboard extends StatefulWidget with ChessboardGeometry {
   _BoardState createState() => _BoardState();
 }
 
-class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
-  ChessboardController get _controller => widget.controller;
+class _BoardState extends State<Shogiboard>
+    with TickerProviderStateMixin
+    implements HandGestureDelegate {
+  ShogiboardController get _controller => widget.controller;
   bool _controllerDetached = false;
   Side? _lastSideToMove;
 
   Pieces get pieces => _controller.pieces;
 
-  /// Manages active explosion animations.
-  late ExplosionSetNotifier _explosionNotifier;
+  /// Geometry of the board, updated on each build.
+  late ShogiboardGeometry _geometry;
 
-  /// Last explosion set consumed from the controller, used to detect new triggers.
-  Set<Square>? _lastSeenExplosionSquares;
+  /// Variant of the last build.
+  late Rule _rule;
 
   /// Currently selected square.
+  ///
+  /// Always `null` if a piece in hand is selected, and the other way around.
   Square? selected;
+
+  /// Currently selected piece in hand.
+  Piece? get _selectedHandPiece => _controller.selectedHandPiece;
 
   /// Squares that the selected piece can premove to.
   Set<Square>? _premoveDests;
@@ -122,18 +189,18 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
 
   /// Premove to cancel when the current gesture ends.
   ///
-  /// Like on lichess website, any gesture on the board cancels the current
+  /// Like on lishogi website, any gesture on the board cancels the current
   /// premove, unless it sets a new one. When the gesture starts by touching one
   /// of the player's own pieces, the cancelation is deferred to the pointer up
   /// event, so the user can hold a piece (to prepare the next move) while the
   /// premove is still pending.
-  Move? _premoveToCancelOnPointerUp;
+  MoveOrDrop? _premoveToCancelOnPointerUp;
 
   /// Avatar for the piece that is currently being dragged.
   _DragAvatar? _dragAvatar;
 
   /// Target follower shown while a tap-to-move destination is being chosen with
-  /// the pointer still down, when [ChessboardSettings.moveOnRelease] is enabled.
+  /// the pointer still down, when [ShogiboardSettings.moveOnRelease] is enabled.
   ///
   /// When non-null, the move is deferred until the pointer is released.
   _DragAvatar? _releaseMoveTarget;
@@ -148,7 +215,10 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
   /// the pointer that started the gesture (e.g. a drag).
   PointerDownEvent? _gesturePointerDownEvent;
 
-  /// Number of pointers currently down on the board.
+  /// Whether the current play gesture has started on a piece in hand.
+  bool _isHandGesture = false;
+
+  /// Number of pointers currently down on the board and on its hands.
   ///
   /// The board only allows a single pointer to drive a play gesture: while more
   /// than one pointer is down, any additional pointer cancels the current
@@ -191,23 +261,26 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     final colorScheme = settings.colorScheme;
     final shapes = {...widget.shapes, ..._controller.drawnShapes};
     final annotations = widget.annotations;
+    final geometry = _geometry = widget.geometry;
+    final game = _controller.game;
+    _rule = game.rule;
 
     final background = ColorAdjustFilter(
       brightness: settings.brightness,
       contrast: settings.contrast,
       hue: settings.hue,
-      child:
-          settings.border == null && settings.enableCoordinates
-              ? widget.orientation == Side.white
-                  ? colorScheme.whiteCoordBackground
-                  : colorScheme.blackCoordBackground
-              : colorScheme.background,
+      child: ShogiboardBackground(
+        geometry: geometry,
+        colorScheme: colorScheme,
+        coordinates: settings.border == null && settings.enableCoordinates,
+        fileNotation: settings.fileNotation,
+        rankNotation: settings.rankNotation,
+      ),
     );
 
     final highlightsPainter = HighlightsPainter(
       interactionNotifier: _controller.highlightNotifier,
-      squareSize: widget.squareSize,
-      orientation: widget.orientation,
+      geometry: geometry,
       showLastMove: settings.showLastMove,
       premoveColor: colorScheme.validPremoves,
       lastMoveDetails: colorScheme.lastMove,
@@ -221,8 +294,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
       piecesNotifier: _controller.piecesNotifier,
       translatingPiecesNotifier: _controller.translatingPiecesNotifier,
       pieceAssets: settings.pieceAssets,
-      squareSize: widget.squareSize,
-      orientation: widget.orientation,
+      geometry: geometry,
       draggedPieceSquareNotifier: _draggedPieceSquareNotifier,
       gameNotifier: _controller.gameNotifier,
       pendingPromotionNotifier: _controller.pendingPromotionNotifier,
@@ -233,8 +305,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
 
     final fadingPiecesPainter = FadingPiecesPainter(
       fadingPiecesNotifier: _controller.fadingPiecesNotifier,
-      squareSize: widget.squareSize,
-      orientation: widget.orientation,
+      geometry: geometry,
       pieceAssets: settings.pieceAssets,
       blindfoldMode: settings.blindfoldMode,
       pieceOrientationBehavior: settings.pieceOrientationBehavior,
@@ -244,8 +315,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
 
     final translatingPiecesPainter = TranslatingPiecesPainter(
       translatingPiecesNotifier: _controller.translatingPiecesNotifier,
-      squareSize: widget.squareSize,
-      orientation: widget.orientation,
+      geometry: geometry,
       pieceAssets: settings.pieceAssets,
       blindfoldMode: settings.blindfoldMode,
       pieceOrientationBehavior: settings.pieceOrientationBehavior,
@@ -254,8 +324,8 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     );
 
     final List<Widget> highlightedBackground = [
-      SizedBox.square(dimension: widget.size, child: background),
-      CustomPaint(size: Size.square(widget.size), painter: highlightsPainter),
+      background,
+      CustomPaint(size: geometry.size, painter: highlightsPainter),
     ];
 
     final board = Listener(
@@ -264,18 +334,18 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
         _activePointers++;
         _onPointerDown(event);
       },
-      onPointerMove: _onPointerMove,
+      onPointerMove: (event) => _onPointerMove(event, event.localPosition),
       onPointerUp: (event) {
         if (_activePointers > 0) _activePointers--;
-        _onPointerUp(event);
+        _onPointerUp(event, event.localPosition);
       },
       onPointerCancel: (event) {
         if (_activePointers > 0) _activePointers--;
         _onPointerCancel(event);
       },
-      child: SizedBox.square(
+      child: SizedBox.fromSize(
         key: const ValueKey('board-container'),
-        dimension: widget.size,
+        size: geometry.size,
         child: Stack(
           alignment: Alignment.topLeft,
           clipBehavior: Clip.none,
@@ -292,118 +362,55 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
               )
             else
               ...highlightedBackground,
-            CustomPaint(
-              size: Size.square(widget.size),
-              painter: fadingPiecesPainter,
-              willChange: true,
-            ),
+            CustomPaint(size: geometry.size, painter: fadingPiecesPainter, willChange: true),
             // RepaintBoundary isolates this layer so that animation ticks from the
             // fading/translating painters and highlight changes do not cause the
             // static pieces to be re-rasterized. isComplex hints to the raster cache
-            // that this picture (up to 32 drawImageRect calls) is worth keeping.
+            // that this picture (dozens of drawImageRect calls) is worth keeping.
             RepaintBoundary(
-              child: CustomPaint(
-                size: Size.square(widget.size),
-                isComplex: true,
-                painter: piecesPainter,
-              ),
+              child: CustomPaint(size: geometry.size, isComplex: true, painter: piecesPainter),
             ),
-            CustomPaint(
-              size: Size.square(widget.size),
-              painter: translatingPiecesPainter,
-              willChange: true,
-            ),
+            CustomPaint(size: geometry.size, painter: translatingPiecesPainter, willChange: true),
             for (final shape in shapes)
-              BoardShapeWidget(shape: shape, size: widget.size, orientation: widget.orientation),
-            if (_shapeAvatar != null)
               BoardShapeWidget(
-                shape: _shapeAvatar!,
-                size: widget.size,
-                orientation: widget.orientation,
+                shape: shape,
+                geometry: geometry,
+                pieceOrientationBehavior: settings.pieceOrientationBehavior,
+                sideToMove: game.sideToMove,
               ),
+            if (_shapeAvatar != null) BoardShapeWidget(shape: _shapeAvatar!, geometry: geometry),
             for (final entry in annotations.entries)
-              BoardAnnotation(
-                size: widget.size,
-                orientation: widget.orientation,
-                square: entry.key,
-                annotation: entry.value,
-              ),
-            CustomPaint(
-              size: Size.square(widget.size),
-              painter: ExplosionsPainter(
-                notifier: _explosionNotifier,
-                squareSize: widget.squareSize,
-                orientation: widget.orientation,
-              ),
-              willChange: true,
-            ),
-            if (widget.settings.enableDrops)
-              ...Square.values.map((square) {
-                return PositionedSquare(
-                  key: ValueKey('${square.name}-drag-target'),
-                  size: widget.size,
-                  orientation: widget.orientation,
-                  square: square,
-                  child: DragTarget<Piece>(
-                    hitTestBehavior: HitTestBehavior.opaque,
-                    builder:
-                        (context, candidateData, _) =>
-                            candidateData.isNotEmpty
-                                ? Transform.scale(
-                                  scale: 2,
-                                  child: Container(
-                                    decoration: const BoxDecoration(
-                                      color: Color(0x33000000),
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                )
-                                : const SizedBox.shrink(),
-                    onAcceptWithDetails: (details) {
-                      final currentGame = _controller.game;
-                      final piece = details.data;
-                      final backRankPawnDrop =
-                          piece.role == Role.pawn &&
-                          (square.rank == Rank.first || square.rank == Rank.eighth);
-                      if (backRankPawnDrop) return;
-                      final move = DropMove(to: square, role: piece.role);
-                      if (currentGame.sideToMove == piece.color &&
-                          currentGame.validDropSquares?.contains(square) == true) {
-                        _controller.recordDropMove(move);
-                        widget.onMove?.call(move, viaDragAndDrop: true);
-                      } else if (widget.settings.enablePremoves &&
-                          currentGame.sideToMove != piece.color) {
-                        _controller.premove = move;
-                      }
-                    },
-                  ),
-                );
-              }),
-            ValueListenableBuilder<NormalMove?>(
+              BoardAnnotation(geometry: geometry, square: entry.key, annotation: entry.value),
+            ValueListenableBuilder<MoveOrDrop?>(
               valueListenable: _controller.pendingPromotionNotifier,
               builder: (context, pendingMove, _) {
                 if (pendingMove == null) return const SizedBox.shrink();
-                final pawnColor = pieces[pendingMove.from]?.color ?? _controller.game.sideToMove;
+                final piece = _pieceOf(pendingMove);
+                final promotedRole = piece != null ? promote(_rule, piece.role) : null;
+                if (piece == null || promotedRole == null) return const SizedBox.shrink();
                 return PromotionSelector(
                   pieceAssets: settings.pieceAssets,
-                  move: pendingMove,
-                  size: widget.size,
-                  color: pawnColor,
-                  orientation: widget.orientation,
-                  piecesUpsideDown: _isUpsideDown(pawnColor),
-                  onSelect: (role) {
-                    final resolvedMove = pendingMove.withPromotion(role);
+                  square: pendingMove.to,
+                  piece: piece,
+                  promotedPiece: piece.copyWith(role: promotedRole),
+                  geometry: geometry,
+                  facingUp: _isFacingUp(piece.side),
+                  onSelect: (promotion) {
                     final viaDragAndDrop = _pendingPromotionViaDragAndDrop;
-                    _pendingPromotionViaDragAndDrop = false;
-                    _controller.pendingPromotion = null;
-                    if (viaDragAndDrop) _controller.recordDropMove(resolvedMove);
-                    widget.onMove?.call(resolvedMove, viaDragAndDrop: viaDragAndDrop);
+                    _cancelPendingPromotion();
+                    _completeMove(
+                      switch (pendingMove) {
+                        NormalMove() => pendingMove.withPromotion(promotion),
+                        DropMove(:final to, :final role) => DropMove(
+                          to: to,
+                          role: promotion ? promotedRole : role,
+                        ),
+                      },
+                      piece.side,
+                      drop: viaDragAndDrop,
+                    );
                   },
-                  onCancel: () {
-                    _pendingPromotionViaDragAndDrop = false;
-                    _controller.pendingPromotion = null;
-                  },
-                  canPromoteToKing: widget.settings.canPromoteToKing,
+                  onCancel: _cancelPendingPromotion,
                 );
               },
             ),
@@ -412,13 +419,14 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
       ),
     );
 
-    final borderedChessboard =
+    final borderedShogiboard =
         settings.border != null
-            ? BorderedChessboard(
-              size: widget.size,
-              orientation: widget.orientation,
+            ? BorderedShogiboard(
+              geometry: geometry,
               border: settings.border!,
               showCoordinates: settings.enableCoordinates,
+              fileNotation: settings.fileNotation,
+              rankNotation: settings.rankNotation,
               borderRadius: settings.borderRadius,
               boxShadow: settings.boxShadow,
               brightness: settings.brightness,
@@ -431,22 +439,20 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     // RepaintBoundary stops board repaints from propagating to the app's widget
     // tree. Without it, every animation tick or piece selection would dirty the
     // nearest ancestor compositing layer outside the board.
-    return RepaintBoundary(child: borderedChessboard);
+    return RepaintBoundary(child: borderedShogiboard);
   }
 
   @override
   void initState() {
     super.initState();
-    _controller.attachTo(this, widget.settings.animationDuration);
+    _controller.attachTo(this, widget.settings.animationDuration, handGestureDelegate: this);
     _controller.addListener(_onControllerChange);
     _lastSideToMove = _controller.game.sideToMove;
     _controller.drawnShapesNotifier.addListener(_onDrawnShapesChange);
     _controller.premoveNotifier.addListener(_onPremoveChange);
-    _explosionNotifier = ExplosionSetNotifier(vsync: this);
-    _lastSeenExplosionSquares = _controller.pendingExplosionSquares;
     _syncHighlightNotifier();
     _draggedPieceSquareNotifier = ValueNotifier<Square?>(null);
-    _imagesLoaded = ChessgroundImages.instance.isAllLoaded(widget.settings.pieceAssets);
+    _imagesLoaded = ShogigroundImages.instance.isAllLoaded(widget.settings.pieceAssets);
     if (!_imagesLoaded) _loadImages(widget.settings.pieceAssets);
     _highlightImagesLoaded = _areHighlightImagesLoaded();
     if (!_highlightImagesLoaded) _loadHighlightImages();
@@ -454,18 +460,18 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
 
   Future<void> _loadImages(PieceAssets assets) async {
     final dpr = WidgetsBinding.instance.platformDispatcher.implicitView?.devicePixelRatio;
-    await ChessgroundImages.instance.loadAll(assets, devicePixelRatio: dpr);
+    await ShogigroundImages.instance.loadAll(assets, devicePixelRatio: dpr);
     if (mounted) setState(() => _imagesLoaded = true);
   }
 
   bool _areHighlightImagesLoaded() {
     final colorScheme = widget.settings.colorScheme;
     if (colorScheme.lastMove.image != null &&
-        ChessgroundImages.instance.get(colorScheme.lastMove.image!) == null) {
+        ShogigroundImages.instance.get(colorScheme.lastMove.image!) == null) {
       return false;
     }
     if (colorScheme.selected.image != null &&
-        ChessgroundImages.instance.get(colorScheme.selected.image!) == null) {
+        ShogigroundImages.instance.get(colorScheme.selected.image!) == null) {
       return false;
     }
     return true;
@@ -479,7 +485,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     if (colorScheme.selected.image != null) images.add(colorScheme.selected.image!);
     if (images.isEmpty) return;
     await Future.wait<void>([
-      for (final img in images) ChessgroundImages.instance.load(img, devicePixelRatio: dpr),
+      for (final img in images) ShogigroundImages.instance.load(img, devicePixelRatio: dpr),
     ]);
     if (mounted) setState(() => _highlightImagesLoaded = true);
   }
@@ -494,7 +500,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
   @override
   void activate() {
     super.activate();
-    _controller.attachTo(this, widget.settings.animationDuration);
+    _controller.attachTo(this, widget.settings.animationDuration, handGestureDelegate: this);
     _controllerDetached = false;
   }
 
@@ -508,7 +514,6 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     if (!_controllerDetached) {
       _controller.detach();
     }
-    _explosionNotifier.dispose();
     _draggedPieceSquareNotifier.dispose();
     _dragAvatar?.cancel();
     _releaseMoveTarget?.cancel();
@@ -525,7 +530,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
   }
 
   void _onControllerChange() {
-    if (!_controller.interactive) {
+    if (!_controller.interactive || _controller.game.rule != _rule) {
       _gesturePointerDownEvent = null;
       _activePointers = 0;
       _dragAvatar?.cancel();
@@ -535,24 +540,32 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
       _draggedPieceSquareNotifier.value = null;
       selected = null;
       _premoveDests = null;
-      _controller.pendingPromotion = null;
-      _pendingPromotionViaDragAndDrop = false;
+      _controller.selectedHandPieceNotifier.value = null;
+      _cancelPendingPromotion();
     }
     final currentSideToMove = _controller.game.sideToMove;
     if (currentSideToMove != _lastSideToMove) {
       _premoveDests = null;
       _lastSideToMove = currentSideToMove;
     }
-    _syncHighlightNotifier();
-    final newExplosions = _controller.pendingExplosionSquares;
-    if (newExplosions != null && newExplosions != _lastSeenExplosionSquares) {
-      _lastSeenExplosionSquares = newExplosions;
-      _explosionNotifier.trigger(newExplosions);
+    // A promotion can be pending for a premove that turns out to be impossible.
+    final pending = _controller.pendingPromotion;
+    if (pending != null && !_isStillPossible(pending)) _cancelPendingPromotion();
+    // The selected piece in hand can be gone, for example after a jump in the history.
+    final handPiece = _selectedHandPiece;
+    if (handPiece != null && !_isSelectableInHand(handPiece)) {
+      _onDragEnd();
+      _endReleaseMoveTarget();
+      _setSelection(null);
     }
+    _syncHighlightNotifier();
+    // The board dimensions depend on the variant, so this is the only change of
+    // the game data that requires a rebuild.
+    if (_controller.game.rule != _rule) setState(() {});
   }
 
   @override
-  void didUpdateWidget(Chessboard oldBoard) {
+  void didUpdateWidget(Shogiboard oldBoard) {
     super.didUpdateWidget(oldBoard);
     if (oldBoard.settings.drawShape.enable && !widget.settings.drawShape.enable) {
       _drawModeLockOrigin = null;
@@ -565,7 +578,8 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
       oldBoard.controller.drawnShapesNotifier.removeListener(_onDrawnShapesChange);
       oldBoard.controller.premoveNotifier.removeListener(_onPremoveChange);
       oldBoard.controller.detach();
-      _controller.attachTo(this, widget.settings.animationDuration);
+      oldBoard.controller.selectedHandPieceNotifier.value = null;
+      _controller.attachTo(this, widget.settings.animationDuration, handGestureDelegate: this);
       _controller.addListener(_onControllerChange);
       _controller.drawnShapesNotifier.addListener(_onDrawnShapesChange);
       _controller.premoveNotifier.addListener(_onPremoveChange);
@@ -576,7 +590,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     _syncHighlightNotifier();
 
     if (oldBoard.settings.pieceAssets != widget.settings.pieceAssets) {
-      _imagesLoaded = ChessgroundImages.instance.isAllLoaded(widget.settings.pieceAssets);
+      _imagesLoaded = ShogigroundImages.instance.isAllLoaded(widget.settings.pieceAssets);
       if (!_imagesLoaded) _loadImages(widget.settings.pieceAssets);
     }
 
@@ -594,60 +608,146 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
   /// [HighlightsPainter] repaints without a full widget rebuild.
   void _syncHighlightNotifier() {
     final game = _controller.game;
-    final moveDests =
-        widget.settings.showValidMoves && selected != null
-            ? game.validMoves[selected] ?? const <Square>{}
-            : const <Square>{};
-    final premoveDests =
-        widget.settings.showValidMoves ? _premoveDests ?? const <Square>{} : const <Square>{};
-    final premove = _controller.premove;
-    final premoveHighlight =
-        premove != null && game.playerSide.name == game.sideToMove.opposite.name ? premove : null;
+    final handPiece = _selectedHandPiece;
+    Set<Square> moveDests = const {};
+    Set<Square> premoveDests = const {};
+    if (widget.settings.showValidMoves) {
+      if (handPiece == null) {
+        moveDests = game.validMoves[selected] ?? const {};
+        premoveDests = _premoveDests ?? const {};
+      } else if (_isMovable(handPiece)) {
+        moveDests = {for (final role in _dropRoles(handPiece)) ...?game.validDrops[role]};
+      } else if (_isPremovable(handPiece)) {
+        premoveDests = predropsOf(handPiece, pieces, rule: game.rule);
+      }
+    }
     _controller.highlightNotifier.update(
       selected: selected,
       moveDests: moveDests,
       premoveDests: premoveDests,
       occupiedSquares: _controller.pieces.keys.toSet(),
       lastMove: _controller.lastMove,
-      premove: premoveHighlight,
-      checkSquare: game.kingSquareInCheck,
+      premove: _controller.waitingPremove,
+      checks: game.checks,
     );
   }
 
-  /// Sets interaction state and triggers a highlights repaint via the notifier.
+  /// Selects a square, or nothing, and triggers a highlights repaint via the notifier.
+  ///
+  /// This always deselects the piece in hand.
   void _setSelection(Square? newSelected, {Set<Square>? newPremoveDests}) {
     selected = newSelected;
     _premoveDests = newPremoveDests;
+    _controller.selectedHandPieceNotifier.value = null;
     _syncHighlightNotifier();
   }
 
-  /// Returns the position of the square target during drag as a global offset.
-  Offset? _squareTargetGlobalOffset(
-    Offset localPosition,
-    RenderBox box, {
-    required bool isLargeCircle,
-  }) {
-    final square = widget.offsetSquare(localPosition);
+  /// Selects a piece in hand, which deselects the current square.
+  void _setHandSelection(Piece piece) {
+    selected = null;
+    _premoveDests = null;
+    _controller.selectedHandPieceNotifier.value = piece;
+    _syncHighlightNotifier();
+  }
+
+  /// Returns the top left corner of the square under the pointer as a global offset.
+  Offset? _squareTargetGlobalOffset(Offset localPosition, RenderBox box) {
+    final square = _geometry.offsetSquare(localPosition);
     if (square == null) return null;
-    final localOffset = widget.squareOffset(square);
-    final tmpOffset = box.localToGlobal(localOffset);
-    return Offset(
-      (widget.settings.border?.width ?? 0) +
-          tmpOffset.dx -
-          (isLargeCircle ? widget.squareSize / 2 : 0),
-      (widget.settings.border?.width ?? 0) +
-          tmpOffset.dy -
-          (isLargeCircle ? widget.squareSize / 2 : 0),
-    );
+    final borderWidth = widget.settings.border?.width ?? 0;
+    return box.localToGlobal(_geometry.squareOffset(square) + Offset(borderWidth, borderWidth));
+  }
+
+  /// Converts a global position to a position on the board, excluding the border.
+  Offset _globalToBoard(Offset position) {
+    final borderWidth = widget.settings.border?.width ?? 0;
+    final box = context.findRenderObject()! as RenderBox;
+    return box.globalToLocal(position) - Offset(borderWidth, borderWidth);
+  }
+
+  @override
+  void onHandPointerDown(PointerDownEvent event, Piece? piece) {
+    _activePointers++;
+    if (event.buttons != kPrimaryButton || !_controller.interactive) return;
+
+    // same as on the board: only one pointer can play
+    if (_activePointers > 1) {
+      _cancelGesture();
+      return;
+    }
+
+    _gesturePointerDownEvent = event;
+    _isHandGesture = true;
+    _cancelPendingPromotion();
+
+    final premoveBefore = _controller.premove;
+    if (piece == null || !_isSelectableInHand(piece)) {
+      _setSelection(null);
+    } else {
+      if (widget.settings.drawShape.enable && _controller.drawnShapes.isNotEmpty) {
+        _controller.clearDrawnShapes();
+      }
+      if (piece == _selectedHandPiece) {
+        _shouldDeselectOnTapUp = true;
+      } else {
+        _setHandSelection(piece);
+      }
+    }
+
+    if (premoveBefore != null) {
+      if (_selectedHandPiece != null) {
+        _premoveToCancelOnPointerUp = premoveBefore;
+      } else {
+        _controller.premove = null;
+      }
+    }
+
+    if (widget.settings.pieceShiftMethod == PieceShiftMethod.drag) {
+      _shouldDeselectOnTapUp = true;
+    }
+  }
+
+  @override
+  void onHandPointerMove(PointerMoveEvent event) {
+    if (!mounted) return;
+    _onPointerMove(event, _globalToBoard(event.position));
+  }
+
+  @override
+  void onHandPointerUp(PointerUpEvent event, {required bool isOverOrigin}) {
+    if (_activePointers > 0) _activePointers--;
+    if (!mounted) return;
+    _onPointerUp(event, _globalToBoard(event.position), isOverHandOrigin: isOverOrigin);
+  }
+
+  @override
+  void onSelectSquare(Square? square) {
+    final piece = pieces[square];
+    if (square != null && _isMovable(piece)) {
+      _setSelection(square);
+    } else if (square != null && _isPremovable(piece)) {
+      _setSelection(square, newPremoveDests: premovesOf(square, pieces, rule: _rule));
+    } else {
+      _setSelection(null);
+    }
+  }
+
+  @override
+  void onHandPointerCancel(PointerCancelEvent event) {
+    if (_activePointers > 0) _activePointers--;
+    _onPointerCancel(event);
   }
 
   void _onPointerDown(PointerDownEvent details) {
     if (details.buttons != kPrimaryButton) return;
 
-    final square = widget.offsetSquare(details.localPosition);
+    final square = _geometry.offsetSquare(details.localPosition);
     if (square == null) return;
 
     widget.onTouchedSquare?.call(square);
+
+    // The promotion selector covers the board and has its own gestures.
+    if (_controller.pendingPromotion != null) return;
 
     final Piece? piece = pieces[square];
 
@@ -704,6 +804,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     // keep a reference to the pointer that owns this gesture, so its move and up
     // events can be matched against it
     _gesturePointerDownEvent = details;
+    _isHandGesture = false;
 
     final premoveBefore = _controller.premove;
 
@@ -711,28 +812,23 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     // - try to move the piece to the target square
     // - if the move was not possible but there is a movable piece under the
     // target square, select it
-    if (selected != null && square != selected) {
+    if (_selectedHandPiece != null || (selected != null && square != selected)) {
       // When moveOnRelease is enabled, don't move yet: arm the move and show a
       // target following the finger. The move is committed on pointer up.
       if (widget.settings.moveOnRelease) {
-        final selectedPiece = pieces[selected];
+        final selectedPiece = _selectedHandPiece ?? pieces[selected];
         final canMoveSelected =
-            (_isMovable(selectedPiece) && _canMoveTo(selected!, square)) ||
-            (_isPremovable(selectedPiece) && _canPremoveTo(selected!, square));
+            _selectedHandPiece != null
+                ? _dropChoices(_selectedHandPiece!, square).isNotEmpty
+                : (_isMovable(selectedPiece) && _canMoveTo(selected!, square)) ||
+                    (_isPremovable(selectedPiece) && _canPremoveTo(selected!, square));
         // The selected piece cannot go to the touched square, but another
         // piece of the player is there: select it right away so it can be
         // dragged, instead of arming a move of the previously selected piece.
         if (!canMoveSelected && _isMovable(piece)) {
           _setSelection(square);
         } else if (!canMoveSelected && _isPremovable(piece)) {
-          _setSelection(
-            square,
-            newPremoveDests: premovesOf(
-              square,
-              pieces,
-              canCastle: widget.settings.enablePremoveCastling,
-            ),
-          );
+          _setSelection(square, newPremoveDests: premovesOf(square, pieces, rule: _rule));
         } else {
           _beginReleaseMove(details);
         }
@@ -755,14 +851,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     // - select the piece
     // - make the premove destinations
     else if (_isPremovable(piece)) {
-      _setSelection(
-        square,
-        newPremoveDests: premovesOf(
-          square,
-          pieces,
-          canCastle: widget.settings.enablePremoveCastling,
-        ),
-      );
+      _setSelection(square, newPremoveDests: premovesOf(square, pieces, rule: _rule));
     }
 
     // a premove was set before this gesture and it was not replaced by a new one:
@@ -782,7 +871,8 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     }
   }
 
-  void _onPointerMove(PointerMoveEvent details) {
+  /// Handles a pointer that moves to [localPosition] on the board, or outside of it.
+  void _onPointerMove(PointerMoveEvent details, Offset localPosition) {
     if (details.buttons != kPrimaryButton) return;
     if (!mounted) return;
 
@@ -790,7 +880,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     if (_shapeAvatar != null && _drawOrigin != null && _drawOrigin!.pointer == details.pointer) {
       final distance = (details.position - _drawOrigin!.position).distance;
       if (distance > _kDragDistanceThreshold) {
-        final square = widget.offsetSquare(details.localPosition);
+        final square = _geometry.offsetSquare(localPosition);
         if (square == null) return;
         setState(() {
           _shapeAvatar = _shapeAvatar!.newDest(square);
@@ -803,14 +893,8 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     if (_releaseMoveTarget != null) {
       if (_gesturePointerDownEvent != null &&
           _gesturePointerDownEvent!.pointer == details.pointer) {
-        final bool isMousePointer = details.kind == PointerDeviceKind.mouse;
         _releaseMoveTarget!.updateSquareTarget(
-          _squareTargetGlobalOffset(
-            details.localPosition,
-            _renderBox!,
-            isLargeCircle:
-                !isMousePointer && widget.settings.dragTargetKind == DragTargetKind.circle,
-          ),
+          _squareTargetGlobalOffset(localPosition, _renderBox!),
         );
       }
       return;
@@ -827,19 +911,14 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
       _onDragStart(_gesturePointerDownEvent!);
     }
 
-    final bool isMousePointer = details.kind == PointerDeviceKind.mouse;
-
     _dragAvatar?.update(details);
-    _dragAvatar?.updateSquareTarget(
-      _squareTargetGlobalOffset(
-        details.localPosition,
-        _renderBox!,
-        isLargeCircle: !isMousePointer && widget.settings.dragTargetKind == DragTargetKind.circle,
-      ),
-    );
+    _dragAvatar?.updateSquareTarget(_squareTargetGlobalOffset(localPosition, _renderBox!));
   }
 
-  void _onPointerUp(PointerUpEvent details) {
+  /// Handles a pointer released at [localPosition] on the board, or outside of it.
+  ///
+  /// For a gesture that has started in hand, [isOverHandOrigin] tells if it ends on the same piece.
+  void _onPointerUp(PointerUpEvent details, Offset localPosition, {bool isOverHandOrigin = false}) {
     if (!mounted) return;
 
     if (_drawModeLockOrigin != null && _drawModeLockOrigin!.pointer == details.pointer) {
@@ -859,7 +938,7 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
       return;
     }
 
-    final square = widget.offsetSquare(details.localPosition);
+    final square = _geometry.offsetSquare(localPosition);
 
     // handle pointer up while choosing a moveOnRelease destination: commit the
     // move on the square under the released pointer
@@ -882,21 +961,27 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
 
       if (square != null) {
         if (square != selected) {
-          _tryMoveOrPremoveTo(square, drop: true);
+          // a successful move has already cleared the selection, and the app can have set a new one
+          shouldDeselect = !_tryMoveOrPremoveTo(square, drop: true);
         } else {
           // if piece shift method is drag only we always deselect the piece after a drag
           shouldDeselect = widget.settings.pieceShiftMethod == PieceShiftMethod.drag;
         }
+      } else if (isOverHandOrigin) {
+        shouldDeselect = widget.settings.pieceShiftMethod == PieceShiftMethod.drag;
       }
       _onDragEnd();
       if (shouldDeselect) _setSelection(null);
       _draggedPieceSquareNotifier.value = null;
     }
     // handle pointer up while not dragging a piece
-    else if (selected != null) {
+    else if (_selectedHandPiece != null) {
+      if (_isHandGesture && isOverHandOrigin && _shouldDeselectOnTapUp) _setSelection(null);
+    } else if (selected != null) {
       if (square == selected && _shouldDeselectOnTapUp) {
         _shouldDeselectOnTapUp = false;
         _setSelection(null);
+        _playInPlace(square!);
       }
     }
 
@@ -944,23 +1029,34 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
 
   void _onDragStart(PointerEvent origin) {
     final bool isMousePointer = origin.kind == PointerDeviceKind.mouse;
-    final square = widget.offsetSquare(origin.localPosition);
-    final piece = square != null ? pieces[square] : null;
+    final localPosition = _globalToBoard(origin.position);
+    final square = _isHandGesture ? null : _geometry.offsetSquare(localPosition);
+    final Piece? piece;
+    if (_isHandGesture) {
+      piece = _selectedHandPiece;
+    } else {
+      // The touched piece is not selected if it has just been moved there by a tap.
+      piece = square != null && square == selected ? pieces[square] : null;
+    }
     final feedbackSize =
-        widget.squareSize * (isMousePointer ? 1 : widget.settings.dragFeedbackScale);
-    if (square != null && piece != null && (_isMovable(piece) || _isPremovable(piece))) {
+        _geometry.squareSize * (isMousePointer ? 1 : widget.settings.dragFeedbackScale);
+    if (piece != null && (_isMovable(piece) || _isPremovable(piece))) {
       _draggedPieceSquareNotifier.value = square;
       _renderBox ??= context.findRenderObject()! as RenderBox;
 
-      final dragFeedbackOffsetY =
-          (_isUpsideDown(piece.color) ? -1 : 1) * widget.settings.dragFeedbackOffset.dy;
+      // When the device is handed over, the piece must not hide under the finger of the player on
+      // the other side.
+      final isSeenFromTop =
+          widget.settings.pieceOrientationBehavior == PieceOrientationBehavior.sideToPlay &&
+          !_isFacingUp(piece.side);
+      final dragFeedbackOffsetY = (isSeenFromTop ? -1 : 1) * widget.settings.dragFeedbackOffset.dy;
 
       final Offset feedbackOffset =
-          feedbackSize == widget.squareSize
-              ? Offset((-1 * feedbackSize) / 2, (-1 * feedbackSize) / 2)
+          feedbackSize == _geometry.squareSize
+              ? Offset(-feedbackSize.width / 2, -feedbackSize.height / 2)
               : Offset(
-                ((widget.settings.dragFeedbackOffset.dx - 1) * feedbackSize) / 2,
-                ((dragFeedbackOffsetY - 1) * feedbackSize) / 2,
+                (widget.settings.dragFeedbackOffset.dx - 1) * feedbackSize.width / 2,
+                (dragFeedbackOffsetY - 1) * feedbackSize.height / 2,
               );
 
       final targetKind =
@@ -968,24 +1064,19 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
               ? DragTargetKind.square
               : widget.settings.dragTargetKind;
 
-      final asset = widget.settings.pieceAssets[piece.kind]!;
-      final image = ChessgroundImages.instance.get(asset);
-      final upsideDown = _isUpsideDown(piece.color);
+      final image = ShogigroundImages.instance.get(
+        widget.settings.pieceAssets.assetFor(piece, facingUp: _isFacingUp(piece.side)),
+      );
 
       _dragAvatar = _DragAvatar(
         overlayState: Overlay.of(context, debugRequiredFor: widget),
         initialPosition: origin.position,
-        initialTargetPosition: _squareTargetGlobalOffset(
-          origin.localPosition,
-          _renderBox!,
-          isLargeCircle: targetKind == DragTargetKind.circle,
-        ),
+        initialTargetPosition: _squareTargetGlobalOffset(localPosition, _renderBox!),
         image: image,
         feedbackSize: feedbackSize,
         feedbackOffset: feedbackOffset,
-        upsideDown: upsideDown,
         targetKind: targetKind,
-        squareSize: widget.squareSize,
+        squareSize: _geometry.squareSize,
       );
     }
   }
@@ -1001,24 +1092,19 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
   /// selection.
   void _moveSelectedOrSelect(Square square) {
     final couldMove = _tryMoveOrPremoveTo(square);
-    if (!couldMove && _isMovable(pieces[square])) {
+    // The selection is already cleared, unless the app has set a new one.
+    if (couldMove) return;
+    if (_isMovable(pieces[square])) {
       _setSelection(square);
-    } else if (!couldMove && _isPremovable(pieces[square])) {
-      _setSelection(
-        square,
-        newPremoveDests: premovesOf(
-          square,
-          pieces,
-          canCastle: widget.settings.enablePremoveCastling,
-        ),
-      );
+    } else if (_isPremovable(pieces[square])) {
+      _setSelection(square, newPremoveDests: premovesOf(square, pieces, rule: _rule));
     } else {
       _setSelection(null);
     }
   }
 
   /// Starts following the pointer with a square target so the user can choose a
-  /// move destination, committed on pointer up (see [ChessboardSettings.moveOnRelease]).
+  /// move destination, committed on pointer up (see [ShogiboardSettings.moveOnRelease]).
   void _beginReleaseMove(PointerDownEvent origin) {
     _renderBox ??= context.findRenderObject()! as RenderBox;
     final bool isMousePointer = origin.kind == PointerDeviceKind.mouse;
@@ -1029,17 +1115,12 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     _releaseMoveTarget = _DragAvatar(
       overlayState: Overlay.of(context, debugRequiredFor: widget),
       initialPosition: origin.position,
-      initialTargetPosition: _squareTargetGlobalOffset(
-        origin.localPosition,
-        _renderBox!,
-        isLargeCircle: targetKind == DragTargetKind.circle,
-      ),
+      initialTargetPosition: _squareTargetGlobalOffset(origin.localPosition, _renderBox!),
       image: null,
-      feedbackSize: widget.squareSize,
+      feedbackSize: _geometry.squareSize,
       feedbackOffset: Offset.zero,
-      upsideDown: false,
       targetKind: targetKind,
-      squareSize: widget.squareSize,
+      squareSize: _geometry.squareSize,
     );
   }
 
@@ -1063,30 +1144,38 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
     _premoveToCancelOnPointerUp = null;
   }
 
-  /// Whether the piece with this color should be displayed upside down, according to the
-  /// widget settings.
-  bool _isUpsideDown(Side pieceColor) => switch (widget.settings.pieceOrientationBehavior) {
-    PieceOrientationBehavior.facingUser => false,
-    PieceOrientationBehavior.opponentUpsideDown => pieceColor == widget.orientation.opposite,
-    PieceOrientationBehavior.sideToPlay =>
-      _controller.game.sideToMove == widget.orientation.opposite,
-  };
+  /// Whether the pieces of this side point to the top of the screen, according to the widget
+  /// settings.
+  bool _isFacingUp(Side side) => widget.settings.pieceOrientationBehavior.isFacingUp(
+    side,
+    orientation: widget.orientation,
+    sideToMove: _controller.game.sideToMove,
+  );
+
+  /// Whether the piece in hand can be selected, to drop it now or as a premove.
+  bool _isSelectableInHand(Piece piece) =>
+      (_isMovable(piece) || _isPremovable(piece)) &&
+      readHandsSfen(_controller.rule, _controller.sfen).side(piece.side).countOf(piece.role) > 0;
 
   /// Whether the piece is movable by the current side to move.
   bool _isMovable(Piece? piece) {
     final game = _controller.game;
     return piece != null &&
-        (game.playerSide == PlayerSide.both || game.playerSide.name == piece.color.name) &&
-        game.sideToMove == piece.color;
+        (game.playerSide == PlayerSide.both || game.playerSide.name == piece.side.name) &&
+        game.sideToMove == piece.side;
   }
 
   /// Whether the piece is premovable by the current side to move.
   bool _isPremovable(Piece? piece) {
+    return piece != null && _isPremovableSide(piece.side);
+  }
+
+  /// Whether the side can make premoves, because it is waiting for its turn.
+  bool _isPremovableSide(Side side) {
     final game = _controller.game;
-    return piece != null &&
-        widget.settings.enablePremoves &&
-        game.playerSide.name == piece.color.name &&
-        game.sideToMove != piece.color;
+    return widget.settings.enablePremoves &&
+        game.playerSide.name == side.name &&
+        game.sideToMove != side;
   }
 
   /// Whether the piece is allowed to be moved to the target square.
@@ -1097,47 +1186,127 @@ class _BoardState extends State<Chessboard> with TickerProviderStateMixin {
 
   /// Whether the piece is allowed to be premoved to the target square.
   bool _canPremoveTo(Square orig, Square dest) {
-    return orig != dest &&
-        premovesOf(orig, pieces, canCastle: widget.settings.enablePremoveCastling).contains(dest);
+    return orig != dest && premovesOf(orig, pieces, rule: _rule).contains(dest);
   }
 
-  /// Whether the move is pawn move to the first or eighth rank.
-  bool _isPromoMove(Piece piece, Square targetSquare) {
-    final rank = targetSquare.rank;
-    return piece.role == Role.pawn && (rank == Rank.first || rank == Rank.eighth);
+  /// The roles that a piece in hand can take when it is dropped.
+  ///
+  /// Only the pieces of kyotoshogi have two: the role in hand comes first, then the promoted one.
+  List<Role> _dropRoles(Piece piece) {
+    final rule = _controller.rule;
+    final promotedRole = promotableOnDrop(rule, piece) ? promote(rule, piece.role) : null;
+    return [piece.role, if (promotedRole != null) promotedRole];
+  }
+
+  /// The roles as which the piece in hand can be dropped, or predropped, to the target square.
+  List<Role> _dropChoices(Piece piece, Square dest) {
+    final roles = _dropRoles(piece);
+    if (_isPremovable(piece)) {
+      return predropsOf(piece, pieces, rule: _controller.rule).contains(dest) ? roles : const [];
+    }
+    if (!_isMovable(piece)) return const [];
+    // The game data can have the destinations of only one of the roles, which then apply to both.
+    final validDrops = _controller.game.validDrops;
+    final known = roles.where(validDrops.containsKey);
+    final allowed = known.where((role) => validDrops[role]!.contains(dest)).toList();
+    return allowed.isNotEmpty && known.length == 1 ? roles : allowed;
+  }
+
+  /// The piece that is moved or dropped by the user.
+  Piece? _pieceOf(MoveOrDrop move) => switch (move) {
+    NormalMove(:final from) => pieces[from],
+    DropMove(:final role) => Piece(
+      side: switch (_controller.game.playerSide) {
+        PlayerSide.sente => Side.sente,
+        PlayerSide.gote => Side.gote,
+        PlayerSide.both || PlayerSide.none => _controller.game.sideToMove,
+      },
+      role: role,
+    ),
+  };
+
+  /// Whether the [move], for which a promotion is pending, can still be made after a change of the
+  /// position.
+  bool _isStillPossible(MoveOrDrop move) {
+    final piece = _pieceOf(move);
+    if (piece == null) return false;
+    return switch (move) {
+      NormalMove(:final from, :final to) =>
+        _canMoveTo(from, to) || (_isPremovable(piece) && _canPremoveTo(from, to)),
+      DropMove(:final to) => _isSelectableInHand(piece) && _dropChoices(piece, to).length > 1,
+    };
+  }
+
+  void _cancelPendingPromotion() {
+    _pendingPromotionViaDragAndDrop = false;
+    _controller.pendingPromotion = null;
+  }
+
+  /// Plays a move that stays on the [square], if the game data allows it.
+  ///
+  /// See the documentation of [Shogiboard] about the lion.
+  void _playInPlace(Square square) {
+    final piece = pieces[square];
+    if (_isMovable(piece) && (_controller.game.validMoves[square]?.contains(square) ?? false)) {
+      _completeMove(NormalMove(from: square, to: square), piece!.side, drop: false);
+    }
+  }
+
+  /// Tries to drop or set a predrop of the [piece] in hand to the target square.
+  ///
+  /// Returns true if the drop/predrop was successful.
+  bool _tryDropOrPredropTo(Piece piece, Square square, {required bool drop}) {
+    final choices = _dropChoices(piece, square);
+    if (choices.isEmpty) return false;
+    if (choices.length > 1) {
+      _setSelection(null);
+      _pendingPromotionViaDragAndDrop = drop;
+      _controller.pendingPromotion = DropMove(to: square, role: piece.role);
+    } else {
+      _completeMove(DropMove(to: square, role: choices.single), piece.side, drop: drop);
+    }
+    return true;
   }
 
   /// Tries to move or set a premove the selected piece to the target square.
   ///
   /// Returns true if the move/premove was successful.
   bool _tryMoveOrPremoveTo(Square square, {bool drop = false}) {
-    final selectedPiece = selected != null ? pieces[selected] : null;
-    if (selectedPiece != null && _canMoveTo(selected!, square)) {
-      final move = NormalMove(from: selected!, to: square);
-      if (_isPromoMove(selectedPiece, square)) {
-        if (widget.settings.autoQueenPromotion) {
-          final promoted = move.withPromotion(Role.queen);
-          if (drop) _controller.recordDropMove(promoted);
-          widget.onMove?.call(promoted, viaDragAndDrop: drop);
-        } else {
-          _pendingPromotionViaDragAndDrop = drop;
-          _controller.pendingPromotion = move;
-        }
-      } else {
-        if (drop) _controller.recordDropMove(move);
-        widget.onMove?.call(move, viaDragAndDrop: drop);
-      }
-      return true;
-    } else if (_isPremovable(selectedPiece) && _canPremoveTo(selected!, square)) {
-      final isPromoPremove = _isPromoMove(selectedPiece!, square);
-      final premove =
-          widget.settings.autoQueenPromotionOnPremove && isPromoPremove
-              ? NormalMove(from: selected!, to: square, promotion: Role.queen)
-              : NormalMove(from: selected!, to: square);
-      _controller.premove = premove;
-      return true;
+    final handPiece = _selectedHandPiece;
+    if (handPiece != null) return _tryDropOrPredropTo(handPiece, square, drop: drop);
+
+    final from = selected;
+    final piece = from != null ? pieces[from] : null;
+    if (from == null || piece == null) return false;
+    if (!_canMoveTo(from, square) && !(_isPremovable(piece) && _canPremoveTo(from, square))) {
+      return false;
     }
-    return false;
+
+    final move = NormalMove(from: from, to: square);
+    if (!pieceCanPromote(_rule, piece, from, square, pieces[square])) {
+      _completeMove(move, piece.side, drop: drop);
+    } else if (pieceForcePromote(_rule, piece, square)) {
+      _completeMove(move.withPromotion(true), piece.side, drop: drop);
+    } else {
+      _setSelection(null);
+      _pendingPromotionViaDragAndDrop = drop;
+      _controller.pendingPromotion = move;
+    }
+    return true;
+  }
+
+  /// Plays the [move] of the [side], or registers it as a premove if it isn't its turn.
+  ///
+  /// The promotion of the [move] must be already decided. This clears the selection first, so that the
+  /// app can select another square when it receives the move.
+  void _completeMove(MoveOrDrop move, Side side, {required bool drop}) {
+    _setSelection(null);
+    if (_isPremovableSide(side)) {
+      _controller.premove = move;
+    } else {
+      if (drop) _controller.recordDropMove(move);
+      widget.onMove?.call(move, viaDragAndDrop: drop);
+    }
   }
 }
 
@@ -1157,11 +1326,10 @@ class _DragAvatar {
     required Offset initialPosition,
     Offset? initialTargetPosition,
     required ui.Image? image,
-    required double feedbackSize,
+    required Size feedbackSize,
     required Offset feedbackOffset,
-    required bool upsideDown,
     required DragTargetKind targetKind,
-    required double squareSize,
+    required Size squareSize,
   }) : _positionNotifier = ValueNotifier<Offset>(initialPosition),
        _squareTargetNotifier = ValueNotifier<Offset?>(initialTargetPosition) {
     // Only the paint phase runs on each pointer move.
@@ -1174,7 +1342,6 @@ class _DragAvatar {
                   image: image,
                   feedbackSize: feedbackSize,
                   feedbackOffset: feedbackOffset,
-                  upsideDown: upsideDown,
                   positionNotifier: _positionNotifier,
                 ),
               ),

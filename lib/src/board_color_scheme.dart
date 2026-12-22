@@ -1,44 +1,59 @@
-import 'package:dartchess/dartchess.dart' show Side;
 import 'package:flutter/widgets.dart';
-import 'widgets/background.dart';
+
 import 'models.dart';
 
-const _boardsPath = 'assets/boards';
-
-/// Describes the color scheme of a [ChessboardBackground].
-///
-/// Use the `static const` members to ensure flutter doesn't rebuild the board
-/// background more than necessary.
+/// Describes the colors of the board and of its highlights.
 @immutable
-class ChessboardColorScheme {
-  const ChessboardColorScheme({
-    required this.lightSquare,
-    required this.darkSquare,
-    required this.background,
-    required this.whiteCoordBackground,
-    required this.blackCoordBackground,
-    required this.lastMove,
-    required this.selected,
-    required this.validMoves,
-    required this.validPremoves,
+class ShogiboardColorScheme {
+  /// Creates a new [ShogiboardColorScheme] with the provided values.
+  const ShogiboardColorScheme({
+    required this.board,
+    required this.grid,
+    this.boardImage,
+    this.flippedBoardImage,
+    this.lightSquares,
+    this.lightZoneSquares,
+    this.coordinates,
+    this.gridWidth = 1.0,
+    this.dashedGrid = false,
+    this.starPoints = true,
+    this.lastMove = const HighlightDetails(solidColor: Color(0x699bc700)),
+    this.selected = const HighlightDetails(solidColor: Color(0x8014551e)),
+    this.validMoves = const Color(0x8014551e),
+    this.validPremoves = const Color(0x80141e55),
   });
 
-  /// Light square color of the board
-  final Color lightSquare;
+  /// Color of the board, visible if there is no [boardImage].
+  final Color board;
 
-  /// Dark square color of the board
-  final Color darkSquare;
+  /// Color of the grid lines and of the coordinates.
+  final Color grid;
 
-  /// Board background that defines light and dark square colors
-  final ChessboardBackground background;
+  /// Optional image that covers the board, drawn below the grid.
+  final AssetImage? boardImage;
 
-  /// Board background that defines light and dark square colors and with white
-  /// facing coordinates included
-  final ChessboardBackground whiteCoordBackground;
+  /// Optional image that replaces [boardImage] when the board is oriented for gote.
+  final AssetImage? flippedBoardImage;
 
-  /// Board background that defines light and dark square colors and with black
-  /// facing coordinates included
-  final ChessboardBackground blackCoordBackground;
+  /// Color of every other square, for checkered boards. The remaining squares have the [board] color.
+  final Color? lightSquares;
+
+  /// Color of the light squares in the promotion zones of the 9x9 board.
+  ///
+  /// Defaults to [lightSquares].
+  final Color? lightZoneSquares;
+
+  /// Color of the coordinates drawn inside of the board. Defaults to [grid].
+  final Color? coordinates;
+
+  /// Width of the grid lines. No grid is drawn if it is 0.
+  final double gridWidth;
+
+  /// Whether the grid lines are dashed.
+  final bool dashedGrid;
+
+  /// Whether to draw the star points (hoshi), at the corners of the promotion zones.
+  final bool starPoints;
 
   /// Color of highlighted last move
   final HighlightDetails lastMove;
@@ -57,12 +72,17 @@ class ChessboardColorScheme {
     if (identical(this, other)) return true;
     if (other.runtimeType != runtimeType) return false;
 
-    return other is ChessboardColorScheme &&
-        other.lightSquare == lightSquare &&
-        other.darkSquare == darkSquare &&
-        other.background == background &&
-        other.whiteCoordBackground == whiteCoordBackground &&
-        other.blackCoordBackground == blackCoordBackground &&
+    return other is ShogiboardColorScheme &&
+        other.board == board &&
+        other.grid == grid &&
+        other.boardImage == boardImage &&
+        other.flippedBoardImage == flippedBoardImage &&
+        other.lightSquares == lightSquares &&
+        other.lightZoneSquares == lightZoneSquares &&
+        other.coordinates == coordinates &&
+        other.gridWidth == gridWidth &&
+        other.dashedGrid == dashedGrid &&
+        other.starPoints == starPoints &&
         other.lastMove == lastMove &&
         other.selected == selected &&
         other.validMoves == validMoves &&
@@ -71,34 +91,50 @@ class ChessboardColorScheme {
 
   @override
   int get hashCode => Object.hash(
-    lightSquare,
-    darkSquare,
-    background,
-    whiteCoordBackground,
-    blackCoordBackground,
+    board,
+    grid,
+    boardImage,
+    flippedBoardImage,
+    lightSquares,
+    lightZoneSquares,
+    coordinates,
+    gridWidth,
+    dashedGrid,
+    starPoints,
     lastMove,
     selected,
     validMoves,
     validPremoves,
   );
 
-  ChessboardColorScheme copyWith({
-    Color? lightSquare,
-    Color? darkSquare,
-    ChessboardBackground? background,
-    ChessboardBackground? whiteCoordBackground,
-    ChessboardBackground? blackCoordBackground,
+  /// Creates a copy of this [ShogiboardColorScheme] with the given fields replaced by the new values.
+  ShogiboardColorScheme copyWith({
+    Color? board,
+    Color? grid,
+    AssetImage? boardImage,
+    AssetImage? flippedBoardImage,
+    Color? lightSquares,
+    Color? lightZoneSquares,
+    Color? coordinates,
+    double? gridWidth,
+    bool? dashedGrid,
+    bool? starPoints,
     HighlightDetails? lastMove,
     HighlightDetails? selected,
     Color? validMoves,
     Color? validPremoves,
   }) {
-    return ChessboardColorScheme(
-      lightSquare: lightSquare ?? this.lightSquare,
-      darkSquare: darkSquare ?? this.darkSquare,
-      background: background ?? this.background,
-      whiteCoordBackground: whiteCoordBackground ?? this.whiteCoordBackground,
-      blackCoordBackground: blackCoordBackground ?? this.blackCoordBackground,
+    return ShogiboardColorScheme(
+      board: board ?? this.board,
+      grid: grid ?? this.grid,
+      boardImage: boardImage ?? this.boardImage,
+      flippedBoardImage: flippedBoardImage ?? this.flippedBoardImage,
+      lightSquares: lightSquares ?? this.lightSquares,
+      lightZoneSquares: lightZoneSquares ?? this.lightZoneSquares,
+      coordinates: coordinates ?? this.coordinates,
+      gridWidth: gridWidth ?? this.gridWidth,
+      dashedGrid: dashedGrid ?? this.dashedGrid,
+      starPoints: starPoints ?? this.starPoints,
       lastMove: lastMove ?? this.lastMove,
       selected: selected ?? this.selected,
       validMoves: validMoves ?? this.validMoves,
@@ -106,670 +142,143 @@ class ChessboardColorScheme {
     );
   }
 
-  static const brown = ChessboardColorScheme(
-    lightSquare: Color(0xfff0d9b6),
-    darkSquare: Color(0xffb58863),
-    background: SolidColorChessboardBackground(
-      lightSquare: Color(0xfff0d9b6),
-      darkSquare: Color(0xffb58863),
-    ),
-    whiteCoordBackground: SolidColorChessboardBackground(
-      lightSquare: Color(0xfff0d9b6),
-      darkSquare: Color(0xffb58863),
-      coordinates: true,
-    ),
-    blackCoordBackground: SolidColorChessboardBackground(
-      lightSquare: Color(0xfff0d9b6),
-      darkSquare: Color(0xffb58863),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Plain orange board.
+  static const orange = ShogiboardColorScheme(board: Color(0xfff4bf57), grid: Color(0xff000000));
+
+  /// Plain light wood color.
+  static const natural = ShogiboardColorScheme(board: Color(0xffffd890), grid: Color(0xff000000));
+
+  /// Wooden board, the default on lishogi.
+  static const wood = ShogiboardColorScheme(
+    board: Color(0xffe0b060),
+    grid: Color(0xff000000),
+    boardImage: AssetImage('assets/boards/wood.webp', package: 'shogiground'),
   );
 
-  static const blue = ChessboardColorScheme(
-    lightSquare: Color(0xffdee3e6),
-    darkSquare: Color(0xff8ca2ad),
-    background: SolidColorChessboardBackground(
-      lightSquare: Color(0xffdee3e6),
-      darkSquare: Color(0xff8ca2ad),
-    ),
-    whiteCoordBackground: SolidColorChessboardBackground(
-      lightSquare: Color(0xffdee3e6),
-      darkSquare: Color(0xff8ca2ad),
-      coordinates: true,
-    ),
-    blackCoordBackground: SolidColorChessboardBackground(
-      lightSquare: Color(0xffdee3e6),
-      darkSquare: Color(0xff8ca2ad),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809bc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Alternative wooden board.
+  static const wood1 = ShogiboardColorScheme(
+    board: Color(0xffe0b060),
+    grid: Color(0xff000000),
+    boardImage: AssetImage('assets/boards/wood1.webp', package: 'shogiground'),
   );
 
-  static const green = ChessboardColorScheme(
-    lightSquare: Color(0xffffffdd),
-    darkSquare: Color(0xff86a666),
-    background: SolidColorChessboardBackground(
-      lightSquare: Color(0xffffffdd),
-      darkSquare: Color(0xff86a666),
-    ),
-    whiteCoordBackground: SolidColorChessboardBackground(
-      lightSquare: Color(0xffffffdd),
-      darkSquare: Color(0xff86a666),
-      coordinates: true,
-    ),
-    blackCoordBackground: SolidColorChessboardBackground(
-      lightSquare: Color(0xffffffdd),
-      darkSquare: Color(0xff86a666),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color.fromRGBO(0, 155, 199, 0.41)),
-    selected: HighlightDetails(solidColor: Color.fromRGBO(216, 85, 0, 0.3)),
-    validMoves: Color.fromRGBO(0, 0, 0, 0.20),
-    validPremoves: Color(0x40203085),
+  /// Kaya wood.
+  static const kaya1 = ShogiboardColorScheme(
+    board: Color(0xffe0b060),
+    grid: Color(0xff000000),
+    boardImage: AssetImage('assets/boards/kaya1.webp', package: 'shogiground'),
   );
 
-  static const ic = ChessboardColorScheme(
-    lightSquare: Color(0xffececec),
-    darkSquare: Color(0xffc1c18e),
-    background: SolidColorChessboardBackground(
-      lightSquare: Color(0xffececec),
-      darkSquare: Color(0xffc1c18e),
-    ),
-    whiteCoordBackground: SolidColorChessboardBackground(
-      lightSquare: Color(0xffececec),
-      darkSquare: Color(0xffc1c18e),
-      coordinates: true,
-    ),
-    blackCoordBackground: SolidColorChessboardBackground(
-      lightSquare: Color(0xffececec),
-      darkSquare: Color(0xffc1c18e),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Alternative kaya wood.
+  static const kaya2 = ShogiboardColorScheme(
+    board: Color(0xffe0b060),
+    grid: Color(0xff000000),
+    boardImage: AssetImage('assets/boards/kaya2.webp', package: 'shogiground'),
   );
 
-  static const blue2 = ChessboardColorScheme(
-    lightSquare: Color(0xff97b2c7),
-    darkSquare: Color(0xff546f82),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xff97b2c7),
-      darkSquare: Color(0xff546f82),
-      image: AssetImage('$_boardsPath/blue2.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xff97b2c7),
-      darkSquare: Color(0xff546f82),
-      image: AssetImage('$_boardsPath/blue2.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xff97b2c7),
-      darkSquare: Color(0xff546f82),
-      image: AssetImage('$_boardsPath/blue2.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Oak wood.
+  static const oak = ShogiboardColorScheme(
+    board: Color(0xffd0a060),
+    grid: Color(0xff000000),
+    boardImage: AssetImage('assets/boards/oak.webp', package: 'shogiground'),
   );
 
-  static const blue3 = ChessboardColorScheme(
-    lightSquare: Color(0xffd9e0e6),
-    darkSquare: Color(0xff315991),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffd9e0e6),
-      darkSquare: Color(0xff315991),
-      image: AssetImage('$_boardsPath/blue3.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffd9e0e6),
-      darkSquare: Color(0xff315991),
-      image: AssetImage('$_boardsPath/blue3.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffd9e0e6),
-      darkSquare: Color(0xff315991),
-      image: AssetImage('$_boardsPath/blue3.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Blue checkered board.
+  static const blue = ShogiboardColorScheme(
+    board: Color(0xff617a8e),
+    grid: Color(0xff000000),
+    lightSquares: Color(0xff99aec2),
+    lightZoneSquares: Color(0xff91a4b6),
+    coordinates: Color(0xffeeeeee),
+    gridWidth: 0.0,
   );
 
-  static const blueMarble = ChessboardColorScheme(
-    lightSquare: Color(0xffeae6dd),
-    darkSquare: Color(0xff7c7f87),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffeae6dd),
-      darkSquare: Color(0xff7c7f87),
-      image: AssetImage('$_boardsPath/blue-marble.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffeae6dd),
-      darkSquare: Color(0xff7c7f87),
-      image: AssetImage('$_boardsPath/blue-marble.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffeae6dd),
-      darkSquare: Color(0xff7c7f87),
-      image: AssetImage('$_boardsPath/blue-marble.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Gray checkered board.
+  static const gray = ShogiboardColorScheme(
+    board: Color(0xff878787),
+    grid: Color(0xff000000),
+    lightSquares: Color(0xffd1d1d1),
+    lightZoneSquares: Color(0xffc0c0c0),
+    coordinates: Color(0xffeeeeee),
+    gridWidth: 0.0,
   );
 
-  static const canvas = ChessboardColorScheme(
-    lightSquare: Color(0xffd7daeb),
-    darkSquare: Color(0xff547388),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffd7daeb),
-      darkSquare: Color(0xff547388),
-      image: AssetImage('$_boardsPath/canvas2.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffd7daeb),
-      darkSquare: Color(0xff547388),
-      image: AssetImage('$_boardsPath/canvas2.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffd7daeb),
-      darkSquare: Color(0xff547388),
-      image: AssetImage('$_boardsPath/canvas2.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Painting.
+  static const painting1 = ShogiboardColorScheme(
+    board: Color(0xffd8c8a0),
+    grid: Color(0xff000000),
+    boardImage: AssetImage('assets/boards/painting1.webp', package: 'shogiground'),
   );
 
-  static const greenPlastic = ChessboardColorScheme(
-    lightSquare: Color(0xfff2f9bb),
-    darkSquare: Color(0xff59935d),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xfff2f9bb),
-      darkSquare: Color(0xff59935d),
-      image: AssetImage('$_boardsPath/green-plastic.webp', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xfff2f9bb),
-      darkSquare: Color(0xff59935d),
-      image: AssetImage('$_boardsPath/green-plastic.webp', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xfff2f9bb),
-      darkSquare: Color(0xff59935d),
-      image: AssetImage('$_boardsPath/green-plastic.webp', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color.fromRGBO(0, 155, 199, 0.41)),
-    selected: HighlightDetails(solidColor: Color.fromRGBO(216, 85, 0, 0.3)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Another painting.
+  static const painting2 = ShogiboardColorScheme(
+    board: Color(0xffd8c8a0),
+    grid: Color(0xff000000),
+    boardImage: AssetImage('assets/boards/painting2.webp', package: 'shogiground'),
   );
 
-  static const grey = ChessboardColorScheme(
-    lightSquare: Color(0xffb8b8b8),
-    darkSquare: Color(0xff7d7d7d),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffb8b8b8),
-      darkSquare: Color(0xff7d7d7d),
-      image: AssetImage('$_boardsPath/grey.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffb8b8b8),
-      darkSquare: Color(0xff7d7d7d),
-      image: AssetImage('$_boardsPath/grey.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffb8b8b8),
-      darkSquare: Color(0xff7d7d7d),
-      image: AssetImage('$_boardsPath/grey.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// The golden pavilion, Kinkaku-ji.
+  static const kinkaku = ShogiboardColorScheme(
+    board: Color(0xffd8c8a0),
+    grid: Color(0xff000000),
+    boardImage: AssetImage('assets/boards/kinkaku.webp', package: 'shogiground'),
   );
 
-  static const horsey = ChessboardColorScheme(
-    lightSquare: Color(0xfff0d9b5),
-    darkSquare: Color(0xff946f51),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xfff0d9b5),
-      darkSquare: Color(0xff946f51),
-      image: AssetImage('$_boardsPath/horsey.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xfff0d9b5),
-      darkSquare: Color(0xff946f51),
-      image: AssetImage('$_boardsPath/horsey.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xfff0d9b5),
-      darkSquare: Color(0xff946f51),
-      image: AssetImage('$_boardsPath/horsey.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(
-      image: AssetImage('$_boardsPath/horsey.last-move.webp', package: 'chessground'),
-    ),
-    selected: HighlightDetails(
-      image: AssetImage('$_boardsPath/horsey.selected.webp', package: 'chessground'),
-    ),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Dark space.
+  static const space = ShogiboardColorScheme(
+    board: Color(0xff202030),
+    grid: Color(0xffeeeeee),
+    boardImage: AssetImage('assets/boards/space.webp', package: 'shogiground'),
   );
 
-  static const leather = ChessboardColorScheme(
-    lightSquare: Color(0xffd1d1c9),
-    darkSquare: Color(0xffc28e16),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffd1d1c9),
-      darkSquare: Color(0xffc28e16),
-      image: AssetImage('$_boardsPath/leather.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffd1d1c9),
-      darkSquare: Color(0xffc28e16),
-      image: AssetImage('$_boardsPath/leather.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffd1d1c9),
-      darkSquare: Color(0xffc28e16),
-      image: AssetImage('$_boardsPath/leather.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Sky and forest, for any board size.
+  static const dobutsu = ShogiboardColorScheme(
+    board: Color(0xffc8e0a0),
+    grid: Color(0xffbb645c),
+    boardImage: AssetImage('assets/boards/dobutsu.webp', package: 'shogiground'),
+    flippedBoardImage: AssetImage('assets/boards/dobutsu_flip.webp', package: 'shogiground'),
+    coordinates: Color(0xffc36e5f),
+    gridWidth: 2.0,
+    dashedGrid: true,
+    starPoints: false,
   );
 
-  static const maple = ChessboardColorScheme(
-    lightSquare: Color(0xffe8ceab),
-    darkSquare: Color(0xffbc7944),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffe8ceab),
-      darkSquare: Color(0xffbc7944),
-      image: AssetImage('$_boardsPath/maple.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffe8ceab),
-      darkSquare: Color(0xffbc7944),
-      image: AssetImage('$_boardsPath/maple.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffe8ceab),
-      darkSquare: Color(0xffbc7944),
-      image: AssetImage('$_boardsPath/maple.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
+  /// Sky and forest, made for the 3x4 board of dobutsu shogi.
+  static const dobutsuVariant = ShogiboardColorScheme(
+    board: Color(0xffc8e0a0),
+    grid: Color(0xffbb645c),
+    boardImage: AssetImage('assets/boards/v-dobutsu.webp', package: 'shogiground'),
+    flippedBoardImage: AssetImage('assets/boards/v-dobutsu-flip.webp', package: 'shogiground'),
+    coordinates: Color(0xffc36e5f),
+    gridWidth: 2.0,
+    dashedGrid: true,
+    starPoints: false,
   );
+}
 
-  static const maple2 = ChessboardColorScheme(
-    lightSquare: Color(0xffe2c89f),
-    darkSquare: Color(0xff996633),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffe2c89f),
-      darkSquare: Color(0xff996633),
-      image: AssetImage('$_boardsPath/maple2.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffe2c89f),
-      darkSquare: Color(0xff996633),
-      image: AssetImage('$_boardsPath/maple2.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffe2c89f),
-      darkSquare: Color(0xff996633),
-      image: AssetImage('$_boardsPath/maple2.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
+/// The board themes available on lishogi.
+enum ShogiboardTheme {
+  orange('Orange', ShogiboardColorScheme.orange),
+  natural('Natural', ShogiboardColorScheme.natural),
+  wood('Wood', ShogiboardColorScheme.wood),
+  wood1('Wood alternative', ShogiboardColorScheme.wood1),
+  kaya1('Kaya wood', ShogiboardColorScheme.kaya1),
+  kaya2('Kaya wood 2', ShogiboardColorScheme.kaya2),
+  oak('Oak', ShogiboardColorScheme.oak),
+  blue('Blue', ShogiboardColorScheme.blue),
+  gray('Gray', ShogiboardColorScheme.gray),
+  painting1('Painting 1', ShogiboardColorScheme.painting1),
+  painting2('Painting 2', ShogiboardColorScheme.painting2),
+  kinkaku('Kinkaku-ji', ShogiboardColorScheme.kinkaku),
+  space('Space', ShogiboardColorScheme.space),
+  dobutsu('Dobutsu', ShogiboardColorScheme.dobutsu),
+  dobutsuVariant('Dobutsu 3x4', ShogiboardColorScheme.dobutsuVariant);
 
-  static const marble = ChessboardColorScheme(
-    lightSquare: Color(0xff93ab91),
-    darkSquare: Color(0xff4f644e),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xff93ab91),
-      darkSquare: Color(0xff4f644e),
-      image: AssetImage('$_boardsPath/marble.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xff93ab91),
-      darkSquare: Color(0xff4f644e),
-      image: AssetImage('$_boardsPath/marble.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xff93ab91),
-      darkSquare: Color(0xff4f644e),
-      image: AssetImage('$_boardsPath/marble.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color.fromRGBO(0, 155, 199, 0.41)),
-    selected: HighlightDetails(solidColor: Color.fromRGBO(216, 85, 0, 0.3)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
+  const ShogiboardTheme(this.label, this.colorScheme);
 
-  static const metal = ChessboardColorScheme(
-    lightSquare: Color(0xffc9c9c9),
-    darkSquare: Color(0xff727272),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffc9c9c9),
-      darkSquare: Color(0xff727272),
-      image: AssetImage('$_boardsPath/metal.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffc9c9c9),
-      darkSquare: Color(0xff727272),
-      image: AssetImage('$_boardsPath/metal.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffc9c9c9),
-      darkSquare: Color(0xff727272),
-      image: AssetImage('$_boardsPath/metal.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
+  /// Human readable name of the theme.
+  final String label;
 
-  static const newspaper = ChessboardColorScheme(
-    lightSquare: Color(0xffffffff),
-    darkSquare: Color(0xff8d8d8d),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffffffff),
-      darkSquare: Color(0xff8d8d8d),
-      image: AssetImage('$_boardsPath/newspaper.webp', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffffffff),
-      darkSquare: Color(0xff8d8d8d),
-      image: AssetImage('$_boardsPath/newspaper.webp', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffffffff),
-      darkSquare: Color(0xff8d8d8d),
-      image: AssetImage('$_boardsPath/newspaper.webp', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
-
-  static const olive = ChessboardColorScheme(
-    lightSquare: Color(0xffb8b19f),
-    darkSquare: Color(0xff6d6655),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffb8b19f),
-      darkSquare: Color(0xff6d6655),
-      image: AssetImage('$_boardsPath/olive.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffb8b19f),
-      darkSquare: Color(0xff6d6655),
-      image: AssetImage('$_boardsPath/olive.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffb8b19f),
-      darkSquare: Color(0xff6d6655),
-      image: AssetImage('$_boardsPath/olive.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
-
-  static const pinkPyramid = ChessboardColorScheme(
-    lightSquare: Color(0xffe8e9b7),
-    darkSquare: Color(0xffed7272),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffe8e9b7),
-      darkSquare: Color(0xffed7272),
-      image: AssetImage('$_boardsPath/pink-pyramid.webp', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffe8e9b7),
-      darkSquare: Color(0xffed7272),
-      image: AssetImage('$_boardsPath/pink-pyramid.webp', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffe8e9b7),
-      darkSquare: Color(0xffed7272),
-      image: AssetImage('$_boardsPath/pink-pyramid.webp', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
-
-  static const purple = ChessboardColorScheme(
-    lightSquare: Color(0xff9f90b0),
-    darkSquare: Color(0xff7d4a8d),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xff9f90b0),
-      darkSquare: Color(0xff7d4a8d),
-      image: AssetImage('$_boardsPath/purple.webp', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xff9f90b0),
-      darkSquare: Color(0xff7d4a8d),
-      image: AssetImage('$_boardsPath/purple.webp', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xff9f90b0),
-      darkSquare: Color(0xff7d4a8d),
-      image: AssetImage('$_boardsPath/purple.webp', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
-
-  static const purpleDiag = ChessboardColorScheme(
-    lightSquare: Color(0xffe5daf0),
-    darkSquare: Color(0xff957ab0),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffe5daf0),
-      darkSquare: Color(0xff957ab0),
-      image: AssetImage('$_boardsPath/purple-diag.webp', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffe5daf0),
-      darkSquare: Color(0xff957ab0),
-      image: AssetImage('$_boardsPath/purple-diag.webp', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffe5daf0),
-      darkSquare: Color(0xff957ab0),
-      image: AssetImage('$_boardsPath/purple-diag.webp', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
-
-  static const wood = ChessboardColorScheme(
-    lightSquare: Color(0xffd8a45b),
-    darkSquare: Color(0xff9b4d0f),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffd8a45b),
-      darkSquare: Color(0xff9b4d0f),
-      image: AssetImage('$_boardsPath/wood.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffd8a45b),
-      darkSquare: Color(0xff9b4d0f),
-      image: AssetImage('$_boardsPath/wood.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffd8a45b),
-      darkSquare: Color(0xff9b4d0f),
-      image: AssetImage('$_boardsPath/wood.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
-
-  static const wood2 = ChessboardColorScheme(
-    lightSquare: Color(0xffa38b5d),
-    darkSquare: Color(0xff6c5017),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffa38b5d),
-      darkSquare: Color(0xff6c5017),
-      image: AssetImage('$_boardsPath/wood2.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffa38b5d),
-      darkSquare: Color(0xff6c5017),
-      image: AssetImage('$_boardsPath/wood2.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffa38b5d),
-      darkSquare: Color(0xff6c5017),
-      image: AssetImage('$_boardsPath/wood2.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
-
-  static const wood3 = ChessboardColorScheme(
-    lightSquare: Color(0xffd0ceca),
-    darkSquare: Color(0xff755839),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffd0ceca),
-      darkSquare: Color(0xff755839),
-      image: AssetImage('$_boardsPath/wood3.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffd0ceca),
-      darkSquare: Color(0xff755839),
-      image: AssetImage('$_boardsPath/wood3.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffd0ceca),
-      darkSquare: Color(0xff755839),
-      image: AssetImage('$_boardsPath/wood3.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
-
-  static const wood4 = ChessboardColorScheme(
-    lightSquare: Color(0xffcaaf7d),
-    darkSquare: Color(0xff7b5330),
-    background: ImageChessboardBackground(
-      lightSquare: Color(0xffcaaf7d),
-      darkSquare: Color(0xff7b5330),
-      image: AssetImage('$_boardsPath/wood4.jpg', package: 'chessground'),
-    ),
-    whiteCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffcaaf7d),
-      darkSquare: Color(0xff7b5330),
-      image: AssetImage('$_boardsPath/wood4.jpg', package: 'chessground'),
-      coordinates: true,
-    ),
-    blackCoordBackground: ImageChessboardBackground(
-      lightSquare: Color(0xffcaaf7d),
-      darkSquare: Color(0xff7b5330),
-      image: AssetImage('$_boardsPath/wood4.jpg', package: 'chessground'),
-      coordinates: true,
-      orientation: Side.black,
-    ),
-    lastMove: HighlightDetails(solidColor: Color(0x809cc700)),
-    selected: HighlightDetails(solidColor: Color(0x6014551e)),
-    validMoves: Color(0x4014551e),
-    validPremoves: Color(0x40203085),
-  );
+  /// The colors and images of the theme.
+  final ShogiboardColorScheme colorScheme;
 }

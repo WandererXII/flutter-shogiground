@@ -1,16 +1,13 @@
-# board_example
+# Shogiground example
 
-A new Flutter project.
+The example app of the [shogiground](..) package.
 
-## Getting Started
+- Play: a full game of any variant, where you move both sides.
+- Premoves: standard shogi against a random mover that replies after two seconds.
+- Editor: set up a position and copy its SFEN.
+- Thumbnails: a grid of static boards.
+- Settings: theme, piece set, coordinates, border and behaviour, shared by the pages.
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://flutter.dev/docs/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://flutter.dev/docs/cookbook)
-
-For help getting started with Flutter, view our
-[online documentation](https://flutter.dev/docs), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+flutter run
+```

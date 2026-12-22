@@ -1,7 +1,7 @@
-import 'package:dartchess/dartchess.dart';
 import 'package:flutter/widgets.dart';
 
 import '../board_settings.dart';
+import '../coordinates.dart';
 import 'color_filter.dart';
 import 'geometry.dart';
 import 'board.dart';
@@ -15,19 +15,20 @@ const _coordStyle = TextStyle(
   color: Color(0x99FFFFFF),
 );
 
-/// A bordered chessboard widget.
+/// A bordered shogiboard widget.
 ///
-/// This widget displays a chessboard with a border around it.
+/// This widget displays a shogiboard with a border around it.
 ///
 /// In order to not display the coordinates twice, it is the responsibility of
-/// the parent widget to remove coordinates in the wrapped [Chessboard].
-class BorderedChessboard extends StatelessWidget with ChessboardGeometry {
-  const BorderedChessboard({
-    required this.size,
-    required this.orientation,
+/// the parent widget to remove coordinates in the wrapped [Shogiboard].
+class BorderedShogiboard extends StatelessWidget {
+  const BorderedShogiboard({
+    required this.geometry,
     required this.border,
     required this.child,
     this.showCoordinates = true,
+    this.fileNotation = CoordinateNotation.numeric,
+    this.rankNotation = CoordinateNotation.numeric,
     this.borderRadius = BorderRadius.zero,
     this.boxShadow = const <BoxShadow>[],
     this.brightness = 1.0,
@@ -36,20 +37,23 @@ class BorderedChessboard extends StatelessWidget with ChessboardGeometry {
     super.key,
   });
 
-  @override
-  final double size;
-
-  @override
-  final Side orientation;
+  /// The geometry of the board inside of the border.
+  final ShogiboardGeometry geometry;
 
   /// The border of the board.
   final BoardBorder border;
 
-  /// The board child widget. Typically a [Chessboard].
+  /// The board child widget. Typically a [Shogiboard].
   final Widget child;
 
   /// Whether to show coordinates on the border.
   final bool showCoordinates;
+
+  /// Notation of the file coordinates.
+  final CoordinateNotation fileNotation;
+
+  /// Notation of the rank coordinates.
+  final CoordinateNotation rankNotation;
 
   /// Radius of the outer corners of the border.
   final BorderRadiusGeometry borderRadius;
@@ -75,8 +79,8 @@ class BorderedChessboard extends StatelessWidget with ChessboardGeometry {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: size + border.width * 2,
-      height: size + border.width * 2,
+      width: geometry.width + border.width * 2,
+      height: geometry.height + border.width * 2,
       decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: boxShadow),
       child: Stack(
         alignment: Alignment.center,
@@ -93,104 +97,65 @@ class BorderedChessboard extends StatelessWidget with ChessboardGeometry {
             ),
           ),
           child,
-          if (showCoordinates)
+          if (showCoordinates) ...[
+            Positioned(
+              top: 0,
+              left: border.width,
+              width: geometry.width,
+              height: border.width,
+              child: _BorderCoordinates(
+                axis: Axis.horizontal,
+                labels: [
+                  for (int column = 0; column < geometry.files; column++)
+                    fileNotation.label(geometry.fileOfColumn(column)),
+                ],
+              ),
+            ),
             Positioned(
               top: border.width,
-              left: 0,
-              child: _BorderRankCoordinates(
-                orientation: orientation,
-                width: border.width,
-                height: size,
+              right: 0,
+              width: border.width,
+              height: geometry.height,
+              child: _BorderCoordinates(
+                axis: Axis.vertical,
+                labels: [
+                  for (int row = 0; row < geometry.ranks; row++)
+                    rankNotation.label(geometry.rankOfRow(row)),
+                ],
               ),
             ),
-          if (showCoordinates)
-            Positioned(
-              bottom: 0,
-              left: border.width,
-              child: _BorderFileCoordinates(
-                orientation: orientation,
-                width: size,
-                height: border.width,
-              ),
-            ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// A widget that displays the rank coordinates of a chess board.
-class _BorderRankCoordinates extends StatelessWidget {
-  const _BorderRankCoordinates({
-    required this.orientation,
-    required this.width,
-    required this.height,
-  });
+/// Displays the coordinates along one edge of the board.
+class _BorderCoordinates extends StatelessWidget {
+  const _BorderCoordinates({required this.axis, required this.labels});
 
-  final Side orientation;
-  final double width;
-  final double height;
+  final Axis axis;
+  final List<String> labels;
 
   @override
   Widget build(BuildContext context) {
-    final ranks = orientation == Side.white ? '87654321' : '12345678';
-    return SizedBox(
-      width: width,
-      height: height,
-      child: Column(
-        textDirection: TextDirection.ltr,
-        children: [
-          for (final rank in ranks.split(''))
-            Expanded(
-              child: Center(
-                child: Text(
-                  rank,
-                  style: _coordStyle,
-                  textAlign: TextAlign.center,
-                  textDirection: TextDirection.ltr,
-                ),
+    return Flex(
+      direction: axis,
+      textDirection: TextDirection.ltr,
+      children: [
+        for (final label in labels)
+          Expanded(
+            child: Center(
+              child: Text(
+                label,
+                style: _coordStyle,
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.ltr,
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A widget that displays the file coordinates of a chess board.
-class _BorderFileCoordinates extends StatelessWidget {
-  const _BorderFileCoordinates({
-    required this.orientation,
-    required this.width,
-    required this.height,
-  });
-
-  final Side orientation;
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final files = orientation == Side.white ? 'abcdefgh' : 'hgfedcba';
-    return SizedBox(
-      height: height,
-      width: width,
-      child: Row(
-        textDirection: TextDirection.ltr,
-        children: [
-          for (final file in files.split(''))
-            Expanded(
-              child: Center(
-                child: Text(
-                  file,
-                  style: _coordStyle,
-                  textAlign: TextAlign.center,
-                  textDirection: TextDirection.ltr,
-                ),
-              ),
-            ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

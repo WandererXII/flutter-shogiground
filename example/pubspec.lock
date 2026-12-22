@@ -25,13 +25,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
-  chessground:
-    dependency: "direct main"
-    description:
-      path: ".."
-      relative: true
-    source: path
-    version: "11.1.2"
   clock:
     dependency: transitive
     description:
@@ -41,7 +34,7 @@ packages:
     source: hosted
     version: "1.1.3"
   collection:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: collection
       sha256: "2f5709ae4d3d59dd8f7cd309b4e023046b57d8a6c82130785d2b0e5868084e76"
@@ -64,14 +57,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.6"
-  dartchess:
+  dartshogi:
     dependency: "direct main"
     description:
-      name: dartchess
-      sha256: "7f3a8bea6256441779718449f813a4f877592cc7186a938a16dca76a245e8dcd"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.15.0"
+      path: "."
+      ref: e5d70098eb38b2320695c8f572ee5c5d1d03d13f
+      resolved-ref: e5d70098eb38b2320695c8f572ee5c5d1d03d13f
+      url: "https://github.com/WandererXII/dartshogi.git"
+    source: git
+    version: "0.1.0"
   fake_async:
     dependency: transitive
     description:
@@ -80,6 +74,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.3.3"
+  fast_immutable_collections:
+    dependency: transitive
+    description:
+      name: fast_immutable_collections
+      sha256: "3f791151fe63e27beffdba12835db33c60031e324351f683879ebe18d1b10588"
+      url: "https://pub.dev"
+    source: hosted
+    version: "11.2.1"
   flutter:
     dependency: "direct main"
     description: flutter
@@ -143,14 +145,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.1.0"
-  listen:
-    dependency: transitive
-    description:
-      name: listen
-      sha256: "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.1"
   matcher:
     dependency: transitive
     description:
@@ -191,6 +185,21 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.9.1"
+  result_dart:
+    dependency: transitive
+    description:
+      name: result_dart
+      sha256: "80096f0928e276c024e53cf1bb2aaffd5a94623dac8fdfa5cb3529e82b51eb3c"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.2.0"
+  shogiground:
+    dependency: "direct main"
+    description:
+      path: ".."
+      relative: true
+    source: path
+    version: "0.1.0"
   sky_engine:
     dependency: transitive
     description: flutter
@@ -240,10 +249,10 @@ packages:
     dependency: transitive
     description:
       name: test_api
-      sha256: "0a10344e901e5b2e63819567951cb6a06673ed6b84f40462188ff5a0c41f371f"
+      sha256: "2a122cbe059f8b610d3a5415f42e255b6c17b1f21eee1d960f31080237fb4f11"
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.14"
+    version: "0.7.12"
   vector_math:
     dependency: transitive
     description:

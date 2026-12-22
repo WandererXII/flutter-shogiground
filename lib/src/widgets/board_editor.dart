@@ -1,13 +1,15 @@
-import 'package:chessground/src/widgets/geometry.dart';
-import 'package:dartchess/dartchess.dart';
+import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/widgets.dart';
 
 import '../board_settings.dart';
 import '../images.dart';
 import '../models.dart';
-import '../fen.dart';
+import '../piece_set.dart';
+import '../sfen.dart';
+import 'background.dart';
 import 'board_border.dart';
 import 'color_filter.dart';
+import 'geometry.dart';
 import 'highlight.dart';
 import 'piece.dart';
 import 'positioned_square.dart';
@@ -22,11 +24,11 @@ enum EditorPointerMode {
   edit,
 }
 
-/// A chessboard widget where pieces can be dragged around freely
+/// A shogiboard widget where pieces can be dragged around freely
 /// (including dragging piece off and onto the board).
 ///
 /// This widget can be used as the basis for a fully fledged board editor,
-/// similar to https://lichess.org/editor.
+/// similar to https://lishogi.org/editor.
 ///
 /// This widget only provides the visual representation of the board and the
 /// pieces on it, and responds to pointer events through the [onEditedSquare],
@@ -36,39 +38,56 @@ enum EditorPointerMode {
 /// Use the [pointerMode] property to switch between dragging pieces and
 /// adding/removing pieces from the board using pan gestures.
 ///
-/// A [writeFen] method is provided by this package to convert the current state
-/// of the board editor to a FEN string.
-class ChessboardEditor extends StatefulWidget with ChessboardGeometry {
-  const ChessboardEditor({
+/// ## Hands and spare pieces
+///
+/// The editor has no widget for the pieces in hand or the spare pieces, as their look depends on
+/// the app. Put [Draggable]s with a [Piece] as data next to the board to let the user drag new
+/// pieces onto it, using [PieceDragFeedback] and the square size of [geometry] so that they look
+/// like the pieces of the board. A [DragTarget] next to the board can accept the pieces of the
+/// board, for example to put them in hand.
+///
+/// The [writeBoardSfen] and [writeHandsSfen] functions convert the current state of the editor to
+/// the parts of an SFEN string.
+class ShogiboardEditor extends StatefulWidget {
+  const ShogiboardEditor({
     super.key,
-    required double size,
+    required this.width,
+    this.rule = Rule.shogi,
     required this.orientation,
     required this.pieces,
     this.pointerMode = EditorPointerMode.drag,
-    this.settings = const ChessboardSettings(),
+    this.settings = const ShogiboardSettings(),
     this.squareHighlights = const {},
     this.onEditedSquare,
     this.onDroppedPiece,
     this.onDiscardedPiece,
-  }) : _size = size;
+  });
 
-  final double _size;
+  /// Visual width of the board, including the optional border.
+  final double width;
 
-  @override
-  double get size => _size - (settings.border?.width ?? 0) * 2;
+  /// The shogi variant, which decides the board dimensions.
+  final Rule rule;
 
-  @override
+  /// Geometry of the board, excluding the optional border.
+  ShogiboardGeometry get geometry => ShogiboardGeometry.fromRule(
+    rule,
+    width: width - (settings.border?.width ?? 0) * 2,
+    orientation: orientation,
+  );
+
+  /// Side by which the board is oriented.
   final Side orientation;
 
   /// The pieces to display on the board.
   ///
   /// This is read-only, it will never be modified by the board editor.
   ///
-  /// See [readFen] and [writeFen] for converting between [Pieces] and FEN strings.
+  /// See [readBoardSfen] and [writeBoardSfen] for converting between [Pieces] and SFEN strings.
   final Pieces pieces;
 
   /// Settings that control the appearance of the board editor.
-  final ChessboardSettings settings;
+  final ShogiboardSettings settings;
 
   /// The current mode of the pointer tool.
   final EditorPointerMode pointerMode;
@@ -97,14 +116,17 @@ class ChessboardEditor extends StatefulWidget with ChessboardGeometry {
   /// Called when a piece that was originally at the given `square` was dragged
   /// off the board.
   ///
+  /// It is also called if the piece is accepted by a [DragTarget] outside of the board, after the
+  /// target has received it.
+  ///
   /// This is active only when [pointerMode] is [EditorPointerMode.drag].
   final void Function(Square square)? onDiscardedPiece;
 
   @override
-  State<ChessboardEditor> createState() => _BoardEditorState();
+  State<ShogiboardEditor> createState() => _BoardEditorState();
 }
 
-class _BoardEditorState extends State<ChessboardEditor> {
+class _BoardEditorState extends State<ShogiboardEditor> {
   Square? draggedPieceOrigin;
   bool _isPanning = false;
   Square? _lastEditedSquare;
@@ -112,36 +134,42 @@ class _BoardEditorState extends State<ChessboardEditor> {
   @override
   void initState() {
     super.initState();
-    if (!ChessgroundImages.instance.isAllLoaded(widget.settings.pieceAssets)) {
+    if (!ShogigroundImages.instance.isAllLoaded(widget.settings.pieceAssets)) {
       _loadImages(widget.settings.pieceAssets);
     }
   }
 
   @override
-  void didUpdateWidget(covariant ChessboardEditor oldWidget) {
+  void didUpdateWidget(covariant ShogiboardEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.settings.pieceAssets != widget.settings.pieceAssets &&
-        !ChessgroundImages.instance.isAllLoaded(widget.settings.pieceAssets)) {
+        !ShogigroundImages.instance.isAllLoaded(widget.settings.pieceAssets)) {
       _loadImages(widget.settings.pieceAssets);
     }
   }
 
   Future<void> _loadImages(PieceAssets assets) async {
     final dpr = WidgetsBinding.instance.platformDispatcher.implicitView?.devicePixelRatio;
-    await ChessgroundImages.instance.loadAll(assets, devicePixelRatio: dpr);
+    await ShogigroundImages.instance.loadAll(assets, devicePixelRatio: dpr);
     if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
+    final geometry = widget.geometry;
     final List<Widget> squareWidgets =
-        Square.values.map((square) {
+        geometry.squares.map((square) {
           final piece = widget.pieces[square];
+          final facingUp =
+              piece == null ||
+              widget.settings.pieceOrientationBehavior.isFacingUp(
+                piece.side,
+                orientation: widget.orientation,
+              );
 
           return PositionedSquare(
             key: ValueKey('${square.name}-${piece ?? 'empty'}'),
-            size: widget.size,
-            orientation: widget.orientation,
+            geometry: geometry,
             square: square,
             child: DragTarget<Piece>(
               hitTestBehavior: HitTestBehavior.opaque,
@@ -166,29 +194,34 @@ class _BoardEditorState extends State<ChessboardEditor> {
                         dragAnchorStrategy: pointerDragAnchorStrategy,
                         data: piece,
                         feedback: PieceDragFeedback(
-                          squareSize: widget.squareSize,
+                          squareSize: geometry.squareSize,
                           scale: widget.settings.dragFeedbackScale,
                           offset: widget.settings.dragFeedbackOffset,
                           piece: piece,
                           pieceAssets: widget.settings.pieceAssets,
+                          facingUp: facingUp,
                         ),
                         childWhenDragging: const SizedBox.shrink(),
                         onDragStarted: () => draggedPieceOrigin = square,
-                        onDraggableCanceled: (_, _) {
-                          widget.onDiscardedPiece?.call(square);
-                          draggedPieceOrigin = null;
+                        onDraggableCanceled: (_, _) => _discardPiece(square),
+                        // A square of the board has already reset the origin if it has accepted the
+                        // piece, so otherwise a target outside of the board did.
+                        onDragCompleted: () {
+                          if (draggedPieceOrigin == square) _discardPiece(square);
                         },
                         child: PieceWidget(
                           piece: piece,
-                          size: widget.squareSize,
+                          size: geometry.squareSize,
                           pieceAssets: widget.settings.pieceAssets,
+                          facingUp: facingUp,
                         ),
                       )
                     else if (piece != null)
                       PieceWidget(
                         piece: piece,
-                        size: widget.squareSize,
+                        size: geometry.squareSize,
                         pieceAssets: widget.settings.pieceAssets,
+                        facingUp: facingUp,
                       ),
                   ],
                 );
@@ -205,12 +238,13 @@ class _BoardEditorState extends State<ChessboardEditor> {
       brightness: widget.settings.brightness,
       contrast: widget.settings.contrast,
       hue: widget.settings.hue,
-      child:
-          widget.settings.border == null && widget.settings.enableCoordinates
-              ? widget.orientation == Side.white
-                  ? widget.settings.colorScheme.whiteCoordBackground
-                  : widget.settings.colorScheme.blackCoordBackground
-              : widget.settings.colorScheme.background,
+      child: ShogiboardBackground(
+        geometry: geometry,
+        colorScheme: widget.settings.colorScheme,
+        coordinates: widget.settings.border == null && widget.settings.enableCoordinates,
+        fileNotation: widget.settings.fileNotation,
+        rankNotation: widget.settings.rankNotation,
+      ),
     );
 
     final List<Widget> highlightedBackground = [
@@ -218,15 +252,14 @@ class _BoardEditorState extends State<ChessboardEditor> {
       for (final MapEntry(key: square, value: highlight) in widget.squareHighlights.entries)
         PositionedSquare(
           key: ValueKey('${square.name}-highlight'),
-          size: widget.size,
-          orientation: widget.orientation,
+          geometry: geometry,
           square: square,
           child: highlight,
         ),
     ];
 
-    final board = SizedBox.square(
-      dimension: widget.size,
+    final board = SizedBox.fromSize(
+      size: geometry.size,
       child: GestureDetector(
         onTapDown: (details) => _onTapEvent(details.localPosition),
         onPanStart: (details) => _onPanStart(details.localPosition),
@@ -256,13 +289,14 @@ class _BoardEditorState extends State<ChessboardEditor> {
       ),
     );
 
-    final borderedChessboard =
+    final borderedShogiboard =
         widget.settings.border != null
-            ? BorderedChessboard(
-              size: widget.size,
-              orientation: widget.orientation,
+            ? BorderedShogiboard(
+              geometry: geometry,
               border: widget.settings.border!,
               showCoordinates: widget.settings.enableCoordinates,
+              fileNotation: widget.settings.fileNotation,
+              rankNotation: widget.settings.rankNotation,
               borderRadius: widget.settings.borderRadius,
               boxShadow: widget.settings.boxShadow,
               brightness: widget.settings.brightness,
@@ -272,14 +306,19 @@ class _BoardEditorState extends State<ChessboardEditor> {
             )
             : board;
 
-    return borderedChessboard;
+    return borderedShogiboard;
+  }
+
+  void _discardPiece(Square square) {
+    draggedPieceOrigin = null;
+    widget.onDiscardedPiece?.call(square);
   }
 
   void _onTapEvent(Offset localPosition) {
     if (widget.pointerMode == EditorPointerMode.drag) {
       return;
     }
-    final square = widget.offsetSquare(localPosition);
+    final square = widget.geometry.offsetSquare(localPosition);
     if (square != null) {
       widget.onEditedSquare?.call(square);
     }
@@ -298,7 +337,7 @@ class _BoardEditorState extends State<ChessboardEditor> {
     if (widget.pointerMode == EditorPointerMode.drag || !_isPanning) {
       return;
     }
-    final square = widget.offsetSquare(localPosition);
+    final square = widget.geometry.offsetSquare(localPosition);
     if (square != null && square != _lastEditedSquare) {
       widget.onEditedSquare?.call(square);
       _lastEditedSquare = square;
@@ -313,7 +352,7 @@ class _BoardEditorState extends State<ChessboardEditor> {
 
 /// The [Piece] to show under the pointer when a drag is under way.
 ///
-/// You can use this to drag pieces onto a [ChessboardEditor] with the same
+/// You can use this to drag pieces onto a [ShogiboardEditor] with the same
 /// appearance as when the pieces on the board are dragged.
 class PieceDragFeedback extends StatelessWidget {
   const PieceDragFeedback({
@@ -323,13 +362,14 @@ class PieceDragFeedback extends StatelessWidget {
     required this.pieceAssets,
     this.scale = 2.0,
     this.offset = const Offset(0.0, -1.0),
+    this.facingUp = true,
   });
 
   /// The piece that is being dragged.
   final Piece piece;
 
   /// Size of a square on the board.
-  final double squareSize;
+  final Size squareSize;
 
   /// Scale factor for the feedback widget.
   final double scale;
@@ -340,12 +380,23 @@ class PieceDragFeedback extends StatelessWidget {
   /// Piece set
   final PieceAssets pieceAssets;
 
+  /// Whether the piece points to the top of the screen.
+  final bool facingUp;
+
   @override
   Widget build(BuildContext context) {
     final feedbackSize = squareSize * scale;
     return Transform.translate(
-      offset: Offset((offset.dx - 1) * feedbackSize / 2, (offset.dy - 1) * feedbackSize / 2),
-      child: PieceWidget(piece: piece, size: feedbackSize, pieceAssets: pieceAssets),
+      offset: Offset(
+        (offset.dx - 1) * feedbackSize.width / 2,
+        (offset.dy - 1) * feedbackSize.height / 2,
+      ),
+      child: PieceWidget(
+        piece: piece,
+        size: feedbackSize,
+        pieceAssets: pieceAssets,
+        facingUp: facingUp,
+      ),
     );
   }
 }

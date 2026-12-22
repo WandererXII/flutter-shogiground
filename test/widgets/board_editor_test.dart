@@ -1,12 +1,15 @@
-import 'package:dartchess/dartchess.dart';
+import 'package:dartshogi/dartshogi.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:dartchess/dartchess.dart' as dc;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chessground/chessground.dart';
+import 'package:shogiground/shogiground.dart';
 
-const boardSize = 200.0;
-const squareSize = boardSize / 8;
+import '../test_utils.dart';
+
+const boardSize = 198.0;
+const squareWidth = 22.0;
+const squareHeight = 24.0;
+const squareSize = Size(squareWidth, squareHeight);
 
 void main() {
   group('PieceDragFeedback', () {
@@ -16,34 +19,34 @@ void main() {
       //          dy = (-1 - 1) * feedbackSize / 2 = -feedbackSize
       // This centers the feedback horizontally at the pointer and shifts it up
       // by squareSize, matching how board piece drag positions the avatar.
-      const squareSize = 50.0;
-      const feedbackSize = squareSize * 2.0;
+      const squareSize = Size(50, 60);
+      final feedbackSize = squareSize * 2.0;
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: PieceDragFeedback(
-            piece: Piece.whitePawn,
+            piece: sentePawn,
             squareSize: squareSize,
-            pieceAssets: PieceSet.merida.assets,
+            pieceAssets: kDefaultPieceAssets,
           ),
         ),
       );
       // Matrix4 stores translation at storage[12] (x) and storage[13] (y).
       final transform = tester.widget<Transform>(find.byType(Transform));
-      expect(transform.transform.storage[12], closeTo(-feedbackSize / 2, 0.001));
-      expect(transform.transform.storage[13], closeTo(-feedbackSize, 0.001));
+      expect(transform.transform.storage[12], closeTo(-feedbackSize.width / 2, 0.001));
+      expect(transform.transform.storage[13], closeTo(-feedbackSize.height, 0.001));
     });
 
     testWidgets('applies correct translation for custom scale and offset', (tester) async {
-      const squareSize = 40.0;
+      const squareSize = Size(40, 50);
       const scale = 1.5;
       const feedbackOffset = Offset(0.5, -0.5);
-      const feedbackSize = squareSize * scale;
+      final feedbackSize = squareSize * scale;
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: PieceDragFeedback(
-            piece: Piece.whitePawn,
+            piece: sentePawn,
             squareSize: squareSize,
-            pieceAssets: PieceSet.merida.assets,
+            pieceAssets: kDefaultPieceAssets,
             scale: scale,
             offset: feedbackOffset,
           ),
@@ -52,11 +55,11 @@ void main() {
       final transform = tester.widget<Transform>(find.byType(Transform));
       expect(
         transform.transform.storage[12],
-        closeTo((feedbackOffset.dx - 1) * feedbackSize / 2, 0.001),
+        closeTo((feedbackOffset.dx - 1) * feedbackSize.width / 2, 0.001),
       );
       expect(
         transform.transform.storage[13],
-        closeTo((feedbackOffset.dy - 1) * feedbackSize / 2, 0.001),
+        closeTo((feedbackOffset.dy - 1) * feedbackSize.height / 2, 0.001),
       );
     });
   });
@@ -64,10 +67,12 @@ void main() {
   group('BoardEditor', () {
     testWidgets('empty board has no pieces', (WidgetTester tester) async {
       await tester.pumpWidget(buildBoard(pieces: {}));
-      expect(find.byType(ChessboardEditor), findsOneWidget);
+      expect(find.byType(ShogiboardEditor), findsOneWidget);
       expect(find.byType(PieceWidget), findsNothing);
 
-      for (final square in Square.values) {
+      final squares = fullSquareSet(Rule.shogi).squares;
+      expect(squares.length, 81);
+      for (final square in squares) {
         expect(find.byKey(Key('${square.name}-empty')), findsOneWidget);
       }
     });
@@ -76,59 +81,57 @@ void main() {
       await tester.pumpWidget(
         buildBoard(
           pieces: {
-            Square.a1: Piece.whiteKing,
-            Square.b2: Piece.whiteQueen,
-            Square.c3: Piece.whiteRook,
-            Square.d4: Piece.whiteBishop,
-            Square.e5: Piece.whiteKnight,
-            Square.f6: Piece.whitePawn,
-            Square.a2: Piece.blackKing,
-            Square.a3: Piece.blackQueen,
-            Square.a4: Piece.blackRook,
-            Square.a5: Piece.blackBishop,
-            Square.a6: Piece.blackKnight,
-            Square.a7: Piece.blackPawn,
+            Sq.s5i: senteKing,
+            Sq.s8h: senteBishop,
+            Sq.s2h: senteRook,
+            Sq.s7b: senteTokin,
+            Sq.s5a: goteKing,
+            Sq.s2a: goteKnight,
           },
         ),
       );
-      expect(find.byKey(const Key('a1-whiteking')), findsOneWidget);
-      expect(find.byKey(const Key('b2-whitequeen')), findsOneWidget);
-      expect(find.byKey(const Key('c3-whiterook')), findsOneWidget);
-      expect(find.byKey(const Key('d4-whitebishop')), findsOneWidget);
-      expect(find.byKey(const Key('e5-whiteknight')), findsOneWidget);
-      expect(find.byKey(const Key('f6-whitepawn')), findsOneWidget);
+      void expectPiece(String key, Square square) {
+        expect(tester.getCenter(find.byKey(Key(key))), squareOffset(square));
+      }
 
-      expect(find.byKey(const Key('a2-blackking')), findsOneWidget);
-      expect(find.byKey(const Key('a3-blackqueen')), findsOneWidget);
-      expect(find.byKey(const Key('a4-blackrook')), findsOneWidget);
-      expect(find.byKey(const Key('a5-blackbishop')), findsOneWidget);
-      expect(find.byKey(const Key('a6-blackknight')), findsOneWidget);
-      expect(find.byKey(const Key('a7-blackpawn')), findsOneWidget);
+      expectPiece('5i-senteking', Sq.s5i);
+      expectPiece('8h-sentebishop', Sq.s8h);
+      expectPiece('2h-senterook', Sq.s2h);
+      expectPiece('7b-sentetokin', Sq.s7b);
+      expectPiece('5a-goteking', Sq.s5a);
+      expectPiece('2a-goteknight', Sq.s2a);
 
-      expect(find.byType(PieceWidget), findsNWidgets(12));
+      expect(find.byType(PieceWidget), findsNWidgets(6));
+
+      final facingUp = {
+        for (final widget in tester.widgetList<PieceWidget>(find.byType(PieceWidget)))
+          widget.piece: widget.facingUp,
+      };
+      expect(facingUp[senteKing], isTrue);
+      expect(facingUp[goteKing], isFalse);
     });
 
     testWidgets('displays a border', (WidgetTester tester) async {
-      const board = ChessboardEditor(
-        size: boardSize,
-        orientation: Side.white,
+      const board = ShogiboardEditor(
+        width: boardSize,
+        orientation: Side.sente,
         pieces: {},
-        settings: ChessboardSettings(border: BoardBorder(width: 16.0, color: Color(0xFF000000))),
+        settings: ShogiboardSettings(border: BoardBorder(width: 16.0, color: Color(0xFF000000))),
       );
 
       await tester.pumpWidget(board);
 
-      final size = tester.getSize(find.byType(SolidColorChessboardBackground));
+      final size = tester.getSize(find.byType(ShogiboardBackground));
       expect(size.width, boardSize - 32.0);
-      expect(size.height, boardSize - 32.0);
+      expect(size.height, closeTo((boardSize - 32.0) / 11 * 12, 0.001));
     });
 
     testWidgets('change in hue will use a color filter', (WidgetTester tester) async {
-      const board = ChessboardEditor(
-        size: boardSize,
-        orientation: Side.white,
+      const board = ShogiboardEditor(
+        width: boardSize,
+        orientation: Side.sente,
         pieces: {},
-        settings: ChessboardSettings(hue: 100.0),
+        settings: ShogiboardSettings(hue: 100.0),
       );
 
       await tester.pumpWidget(board);
@@ -137,11 +140,11 @@ void main() {
     });
 
     testWidgets('change in brightness will use a color filter', (WidgetTester tester) async {
-      const board = ChessboardEditor(
-        size: boardSize,
-        orientation: Side.white,
+      const board = ShogiboardEditor(
+        width: boardSize,
+        orientation: Side.sente,
         pieces: {},
-        settings: ChessboardSettings(brightness: 0.9),
+        settings: ShogiboardSettings(brightness: 0.9),
       );
 
       await tester.pumpWidget(board);
@@ -163,11 +166,11 @@ void main() {
             ),
           );
 
-          await tester.tapAt(squareOffset(Square.a1, orientation: orientation));
-          expect(tappedSquare, Square.a1);
+          await tester.tapAt(squareOffset(Sq.s9i, orientation: orientation));
+          expect(tappedSquare, Sq.s9i);
 
-          await tester.tapAt(squareOffset(Square.g8, orientation: orientation));
-          expect(tappedSquare, Square.g8);
+          await tester.tapAt(squareOffset(Sq.s3b, orientation: orientation));
+          expect(tappedSquare, Sq.s3b);
         }
       },
     );
@@ -180,10 +183,10 @@ void main() {
           buildBoard(pieces: {}, onEditedSquare: (square) => tappedSquare = square),
         );
 
-        await tester.tapAt(squareOffset(Square.a1));
+        await tester.tapAt(squareOffset(Sq.s9i));
         expect(tappedSquare, null);
 
-        await tester.tapAt(squareOffset(Square.g8));
+        await tester.tapAt(squareOffset(Sq.s3b));
         expect(tappedSquare, null);
       },
     );
@@ -198,39 +201,25 @@ void main() {
         ),
       );
 
-      // Pan from a1 to a8
+      // Pan from 9i to 9a
       await tester.timedDragFrom(
-        squareOffset(Square.a1),
-        const Offset(0, -(squareSize * 7)),
+        squareOffset(Sq.s9i),
+        const Offset(0, -(squareHeight * 8)),
         const Duration(seconds: 1),
       );
       expect(touchedSquares, {
-        Square.a1,
-        Square.a2,
-        Square.a3,
-        Square.a4,
-        Square.a5,
-        Square.a6,
-        Square.a7,
-        Square.a8,
+        Sq.s9i, Sq.s9h, Sq.s9g, Sq.s9f, Sq.s9e, Sq.s9d, Sq.s9c, Sq.s9b, Sq.s9a, //
       });
 
       touchedSquares.clear();
-      // Pan from a1 to h1
+      // Pan from 9i to 1i
       await tester.timedDragFrom(
-        squareOffset(Square.a1),
-        const Offset(squareSize * 7, 0),
+        squareOffset(Sq.s9i),
+        const Offset(squareWidth * 8, 0),
         const Duration(seconds: 1),
       );
       expect(touchedSquares, {
-        Square.a1,
-        Square.b1,
-        Square.c1,
-        Square.d1,
-        Square.e1,
-        Square.f1,
-        Square.g1,
-        Square.h1,
+        Sq.s9i, Sq.s8i, Sq.s7i, Sq.s6i, Sq.s5i, Sq.s4i, Sq.s3i, Sq.s2i, Sq.s1i, //
       });
     });
 
@@ -241,24 +230,24 @@ void main() {
 
       await tester.pumpWidget(
         buildBoard(
-          pieces: readFen(dc.kInitialFEN),
+          pieces: readBoardSfen(Rule.shogi, kInitialSfen),
           onDroppedPiece: (o, d, p) => callbackParams = (o, d, p),
         ),
       );
 
       // Drag an empty square => nothing happens
-      await tester.dragFrom(squareOffset(Square.e4), const Offset(0, -(squareSize * 2)));
+      await tester.dragFrom(squareOffset(Sq.s5e), const Offset(0, -squareHeight));
       await tester.pumpAndSettle();
       expect(callbackParams, (null, null, null));
 
-      // Play e2-e4 (legal move)
-      await tester.dragFrom(squareOffset(Square.e2), const Offset(0, -(squareSize * 2)));
+      // Play 5g-5f (legal move)
+      await tester.dragFrom(squareOffset(Sq.s5g), const Offset(0, -squareHeight));
       await tester.pumpAndSettle();
-      expect(callbackParams, (Square.e2, Square.e4, Piece.whitePawn));
+      expect(callbackParams, (Sq.s5g, Sq.s5f, sentePawn));
 
       // Capture our own piece (illegal move)
-      await tester.dragFrom(squareOffset(Square.a1), const Offset(squareSize, 0));
-      expect(callbackParams, (Square.a1, Square.b1, Piece.whiteRook));
+      await tester.dragFrom(squareOffset(Sq.s9i), const Offset(squareWidth, 0));
+      expect(callbackParams, (Sq.s9i, Sq.s8i, senteLance));
     });
 
     testWidgets('dragging a piece onto the board calls onDroppedPiece', (
@@ -270,23 +259,23 @@ void main() {
         MaterialApp(
           home: Column(
             children: [
-              ChessboardEditor(
-                size: boardSize,
-                orientation: Side.white,
+              ShogiboardEditor(
+                width: boardSize,
+                orientation: Side.sente,
                 pieces: const {},
                 onDroppedPiece: (o, d, p) {
                   callbackParams = (o, d, p);
                 },
               ),
-              Draggable(
-                key: const Key('new piece'),
+              const Draggable(
+                key: Key('new piece'),
                 hitTestBehavior: HitTestBehavior.translucent,
-                data: Piece.whitePawn,
-                feedback: const SizedBox.shrink(),
+                data: sentePawn,
+                feedback: SizedBox.shrink(),
                 child: PieceWidget(
-                  piece: Piece.whitePawn,
+                  piece: sentePawn,
                   size: squareSize,
-                  pieceAssets: PieceSet.merida.assets,
+                  pieceAssets: kDefaultPieceAssets,
                 ),
               ),
             ],
@@ -297,10 +286,10 @@ void main() {
       final pieceDraggable = find.byKey(const Key('new piece'));
       final pieceCenter = tester.getCenter(pieceDraggable);
 
-      final newSquareCenter = tester.getCenter(find.byKey(const Key('e2-empty')));
+      final newSquareCenter = tester.getCenter(find.byKey(const Key('5g-empty')));
 
       await tester.drag(pieceDraggable, newSquareCenter - pieceCenter);
-      expect(callbackParams, (null, Square.e2, Piece.whitePawn));
+      expect(callbackParams, (null, Sq.s5g, sentePawn));
     });
 
     testWidgets('dragging a piece off the board calls onDiscardedPiece', (
@@ -309,18 +298,117 @@ void main() {
       Square? discardedSquare;
       await tester.pumpWidget(
         buildBoard(
-          pieces: readFen(dc.kInitialFEN),
+          pieces: readBoardSfen(Rule.shogi, kInitialSfen),
           onDiscardedPiece: (square) => discardedSquare = square,
         ),
       );
 
-      await tester.dragFrom(squareOffset(Square.e1), const Offset(0, squareSize));
+      await tester.dragFrom(squareOffset(Sq.s5i), const Offset(0, squareHeight));
       await tester.pumpAndSettle();
-      expect(discardedSquare, Square.e1);
+      expect(discardedSquare, Sq.s5i);
+    });
+
+    testWidgets('dropping a piece on a target outside of the board discards it', (tester) async {
+      final List<String> events = [];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ShogiboardEditor(
+                width: boardSize,
+                orientation: Side.sente,
+                pieces: readBoardSfen(Rule.shogi, kInitialSfen),
+                onDroppedPiece: (o, d, p) => events.add('drop ${o?.name} ${d.name}'),
+                onDiscardedPiece: (square) => events.add('discard ${square.name}'),
+              ),
+              DragTarget<Piece>(
+                onAcceptWithDetails: (details) => events.add('target'),
+                builder:
+                    (context, _, _) => const ColoredBox(
+                      key: Key('target'),
+                      color: Color(0xFF000000),
+                      child: SizedBox(width: boardSize, height: 50),
+                    ),
+              ),
+              const Draggable(
+                key: Key('spare'),
+                data: sentePawn,
+                feedback: SizedBox.shrink(),
+                child: ColoredBox(color: Color(0xFF000000), child: SizedBox(width: 30, height: 30)),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final from = squareOffset(Sq.s5g);
+      await tester.dragFrom(from, tester.getCenter(find.byKey(const Key('target'))) - from);
+      await tester.pumpAndSettle();
+      expect(events, ['target', 'discard 5g']);
+
+      // A piece from outside has no origin afterwards.
+      events.clear();
+      final spare = tester.getCenter(find.byKey(const Key('spare')));
+      await tester.dragFrom(spare, squareOffset(Sq.s5e) - spare);
+      await tester.pumpAndSettle();
+      expect(events, ['drop null 5e']);
+    });
+
+    testWidgets('works with the board of every variant', (tester) async {
+      for (final rule in Rule.values) {
+        final size = dimensions(rule);
+        final width = squareWidth * size.files;
+        final pieces = readBoardSfen(rule, initialSfen(rule));
+        final squares = fullSquareSet(rule).squares.toList();
+        final origin = pieces.keys.first;
+        final empty = squares.firstWhere((square) => !pieces.containsKey(square));
+        for (final orientation in Side.values) {
+          final List<Square> edited = [];
+          (Square?, Square)? dropped;
+          Square? discarded;
+          Widget editor(EditorPointerMode mode) => MaterialApp(
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: ShogiboardEditor(
+                width: width,
+                rule: rule,
+                orientation: orientation,
+                pointerMode: mode,
+                pieces: pieces,
+                settings: ShogiboardSettings(pieceAssets: pieceSetsFor(rule).first.assets),
+                onEditedSquare: edited.add,
+                onDroppedPiece: (o, d, _) => dropped = (o, d),
+                onDiscardedPiece: (square) => discarded = square,
+              ),
+            ),
+          );
+          final geometry = ShogiboardGeometry.fromRule(
+            rule,
+            width: width,
+            orientation: orientation,
+          );
+          Offset center(Square square) => geometry.squareRect(square).center;
+
+          await tester.pumpWidget(editor(EditorPointerMode.edit));
+          expect(find.byType(PieceWidget), findsNWidgets(pieces.length), reason: rule.name);
+          await tester.tapAt(center(empty));
+          await tester.tapAt(center(squares.last));
+          expect(edited, [empty, squares.last], reason: rule.name);
+
+          await tester.pumpWidget(editor(EditorPointerMode.drag));
+          await tester.dragFrom(center(origin), center(empty) - center(origin));
+          await tester.pumpAndSettle();
+          expect(dropped, (origin, empty), reason: rule.name);
+          await tester.dragFrom(center(origin), Offset(0, geometry.height));
+          await tester.pumpAndSettle();
+          expect(discarded, origin, reason: rule.name);
+        }
+      }
     });
 
     testWidgets('piece draggable uses pointer drag anchor strategy', (tester) async {
-      await tester.pumpWidget(buildBoard(pieces: readFen(dc.kInitialFEN)));
+      await tester.pumpWidget(buildBoard(pieces: readBoardSfen(Rule.shogi, kInitialSfen)));
       final draggable = tester.widget<Draggable<Piece>>(find.byType(Draggable<Piece>).first);
       expect(draggable.dragAnchorStrategy, pointerDragAnchorStrategy);
     });
@@ -328,10 +416,10 @@ void main() {
     testWidgets(
       'drag feedback layout position matches pointer regardless of where within the piece the drag starts',
       (tester) async {
-        await tester.pumpWidget(buildBoard(pieces: readFen(dc.kInitialFEN)));
+        await tester.pumpWidget(buildBoard(pieces: readBoardSfen(Rule.shogi, kInitialSfen)));
 
-        // squareOffset returns the center; pieceTopLeft is the top-left of e2.
-        final pieceTopLeft = squareOffset(Square.e2) - const Offset(squareSize / 2, squareSize / 2);
+        // squareOffset returns the center; pieceTopLeft is the top-left of 5g.
+        final pieceTopLeft = squareOffset(Sq.s5g) - const Offset(squareWidth / 2, squareHeight / 2);
         // Use mouse pointer: its hit slop is 1px, so any small move triggers the
         // drag (touch slop is 18px and would require a larger moveBy).
         const move = Offset(0.0, -10.0);
@@ -356,7 +444,7 @@ void main() {
 
         // Drag starting near the bottom-right corner of the same piece.
         final gesture2 = await tester.startGesture(
-          pieceTopLeft + const Offset(squareSize - 2.0, squareSize - 2.0),
+          pieceTopLeft + const Offset(squareWidth - 2.0, squareHeight - 2.0),
           kind: PointerDeviceKind.mouse,
         );
         await gesture2.moveBy(move);
@@ -366,7 +454,7 @@ void main() {
         // holds: feedback top-left == current pointer position.
         expect(
           tester.getTopLeft(find.byType(PieceDragFeedback)),
-          pieceTopLeft + const Offset(squareSize - 2.0, squareSize - 12.0),
+          pieceTopLeft + const Offset(squareWidth - 2.0, squareHeight - 12.0),
         );
 
         await gesture2.cancel();
@@ -378,15 +466,15 @@ void main() {
 
 Widget buildBoard({
   required Pieces pieces,
-  Side orientation = Side.white,
+  Side orientation = Side.sente,
   EditorPointerMode pointerMode = EditorPointerMode.drag,
   void Function(Square square)? onEditedSquare,
   void Function(Square? origin, Square destination, Piece piece)? onDroppedPiece,
   void Function(Square square)? onDiscardedPiece,
 }) {
   return MaterialApp(
-    home: ChessboardEditor(
-      size: boardSize,
+    home: ShogiboardEditor(
+      width: boardSize,
       orientation: orientation,
       pointerMode: pointerMode,
       pieces: pieces,
@@ -397,9 +485,9 @@ Widget buildBoard({
   );
 }
 
-Offset squareOffset(Square id, {Side orientation = Side.white}) {
-  final x = orientation == Side.black ? 7 - id.file : id.file;
-  final y = orientation == Side.black ? id.rank : 7 - id.rank;
-  final o = Offset(x * squareSize, y * squareSize);
-  return Offset(o.dx + squareSize / 2, o.dy + squareSize / 2);
+/// The center of the square.
+Offset squareOffset(Square id, {Side orientation = Side.sente}) {
+  final x = orientation == Side.gote ? id.file : 8 - id.file;
+  final y = orientation == Side.gote ? 8 - id.rank : id.rank;
+  return Offset((x + 0.5) * squareWidth, (y + 0.5) * squareHeight);
 }

@@ -1,252 +1,265 @@
-[![Tests](https://github.com/lichess-org/flutter-chessground/workflows/Test/badge.svg)](https://github.com/lichess-org/flutter-chessground/actions?query=workflow%3A%22Test%22)
-[![pub package](https://img.shields.io/pub/v/chessground.svg)](https://pub.dev/packages/chessground)
-[![package publisher](https://img.shields.io/pub/publisher/chessground.svg)](https://pub.dev/packages/chessground/publisher)
-[![Discord](https://img.shields.io/discord/280713822073913354?label=Discord&logo=discord&style=flat)](https://discord.com/channels/280713822073913354/807722604478988348)
+# Shogiground
 
-Chessground is a chessboard package developed for the lichess.org [mobile app](
-https://github.com/lichess-org/mobile).
+A shogi board package for Flutter, developed for [lishogi.org](https://lishogi.org). It is a fork of
+[flutter-chessground](https://github.com/lichess-org/flutter-chessground), the board of the
+[lichess](https://lichess.org) mobile app, rewritten for shogi.
+
+It contains no shogi logic: it renders boards and hands and reports the user's moves. Positions,
+moves and legality come from your app, for example with
+[dartshogi](https://github.com/WandererXII/dartshogi).
 
 ## Features
 
-- Fast: board is rendered with a `CustomPainter` that is driven by a controller
-so that it can be updated without rebuilding the entire widget tree.
-- pieces animations: moving and fading away
-- board highlights: last move, piece destinations
-- move piece by tap or drag and drop
-    - a tap-to-move can be committed either on pointer release or on a
-      second touch on the destination square
-- premoves
-- displays a shadow under dragged piece to indicate the drop square target
-- board themes
-- piece sets from lichess
-- promotion selector
-- draw shapes on board while playing using 2 fingers
-- move annotations
-- opponent's pieces can be displayed upside down
-- create positions with a board editor
-- no chess logic: this package is only for rendering and interacting with a
-  chessboard. Use a separate chess library to handle the game rules.
+- Fast: the board is drawn with `CustomPainter`s driven by a controller, without rebuilding the widget tree
+- Standard shogi, minishogi, chushogi, annanshogi, kyotoshogi, checkshogi and dobutsu shogi
+- Hands, drops, promotion choice, premoves and predrops
+- Moves by tap or drag and drop
+- Piece animations, last move, check and destination highlights
+- Board themes, piece sets from lishogi, coordinates in several notations, borders
+- Drawing shapes with two fingers, move annotations
+- Static boards for lists and a board editor
 
-## Getting started
+## Installation
 
-This package exports a `Chessboard` widget for interactive boards and a
-`StaticChessboard` for non-interactive display. Both are highly customizable and
-support the same themes, piece sets, and configuration options.
+The package is not published on pub.dev, as it depends on a git repository:
 
-It is configurable with a `ChessboardSettings` object which defines the board
-behavior and appearance.
+```yaml
+dependencies:
+  shogiground:
+    git:
+      url: https://github.com/WandererXII/flutter-shogiground.git
+```
+
+## Usage
 
 ### Interactive board
 
-To interact with the board in order to play a game, create a `ChessboardController`
-and pass it to `Chessboard(controller: ...)`. The controller holds the board
-position and game state. Call `controller.updatePosition()` after each move to
-advance the board. Pass `animate: false` to skip animation (e.g. history
-navigation), and `resetPremove: true` to clear any pending premove when jumping
-to an arbitrary position.
-
-`GameData` is an immutable snapshot of the board and game state (the position FEN,
-side to move, valid moves, last move, etc.). It is the single source of truth passed
-to `controller.updatePosition()` and the constructor. All chess logic must be handled
-outside this package.
-
-Callbacks for user interactions (`onMove`, `onSetPremove`) are parameters on
-the `Chessboard` widget. Promotion is handled internally — `onMove` fires once
-with a fully-resolved move after the user picks a promotion piece.
-
-The controller pattern means the board rebuilds itself in response to controller
-updates, without requiring a parent `setState()`. This allows the board to
-remain performant even when embedded in a larger widget tree.
+`Shogiboard` is driven by a `ShogiboardController`, which holds the position, the game state and the
+animations. `GameData` is an immutable snapshot of them: create the controller with the first one,
+and call `updatePosition` after each move. All the pieces the user can move are in `validMoves`, and
+the pieces they can drop in `validDrops`.
 
 ```dart
-class _MyBoardState extends State<MyBoard> {
-  late ChessboardController _controller;
-  Position position = Chess.initial;
-  Move? lastMove;
+import 'package:dartshogi/dartshogi.dart';
+import 'package:flutter/widgets.dart';
+import 'package:shogiground/shogiground.dart';
+
+class Game extends StatefulWidget {
+  const Game({super.key});
+
+  @override
+  State<Game> createState() => _GameState();
+}
+
+class _GameState extends State<Game> {
+  Position position = parseSfen(Rule.shogi, initialSfen(Rule.shogi)).getOrThrow();
+  MoveOrDrop? lastMove;
+  late final ShogiboardController controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = ChessboardController(game: _buildGame());
+    controller = ShogiboardController(game: _gameData());
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    controller.dispose();
     super.dispose();
   }
 
-  GameData _buildGame() => GameData(
-    fen: position.fen,
+  GameData _gameData() => GameData(
+    rule: position.rule,
+    sfen: makeSfen(position),
+    playerSide: position.isEnd() ? PlayerSide.none : PlayerSide.both,
+    sideToMove: position.turn,
+    validMoves: {
+      for (final MapEntry(:key, :value) in position.allMoveDests().entries)
+        key: value.squares.toSet(),
+    },
+    validDrops: {
+      for (final MapEntry(:key, :value) in position.allDropDests().entries)
+        key.role: value.squares.toSet(),
+    },
     lastMove: lastMove,
-    playerSide: PlayerSide.white,
-    sideToMove: position.turn == Side.white ? Side.white : Side.black,
-    kingSquareInCheck: position.isCheck ? position.board.kingOf(position.turn) : null,
-    validMoves: makeLegalMoves(position),
+    checks: position.checks().squares.toSet(),
   );
 
-  void _onMove(Move move, {bool? viaDragAndDrop}) {
+  void _onMove(MoveOrDrop move, {bool? viaDragAndDrop}) {
     position = position.playUnchecked(move);
     lastMove = move;
-    _controller.updatePosition(_buildGame());
+    controller.updatePosition(_gameData());
   }
 
   @override
   Widget build(BuildContext context) {
-    return Chessboard(
-      controller: _controller,
-      size: MediaQuery.of(context).size.width,
-      orientation: Side.white,
-      onMove: _onMove,
+    final width = MediaQuery.sizeOf(context).width;
+    Widget hand(Side side) => ShogiHand(
+      controller: controller,
+      side: side,
+      orientation: Side.sente,
+      squareWidth: width / dimensions(position.rule).files,
     );
-  }
-}
-```
-
-### Non-interactive board
-
-To display a read-only board, use `StaticChessboard`. The example below shows how
-to render a board from the starting position, but any FEN string can be used.
-
-```dart
-import 'package:flutter/material.dart';
-import 'package:chessground/chessground.dart';
-import 'package:dartchess/dartchess.dart';
-
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({Key? key, required this.title}) : super(key: key);
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  String fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
-
-  @override
-  Widget build(BuildContext context) {
-    final double screenWidth = MediaQuery.of(context).size.width;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Chessground demo'),
-      ),
-      body: Center(
-        child: StaticChessboard(
-          size: screenWidth,
-          orientation: Side.white,
-          fen: fen,
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        hand(Side.gote),
+        Shogiboard(
+          controller: controller,
+          width: width,
+          orientation: Side.sente,
+          onMove: _onMove,
         ),
-      ),
+        hand(Side.sente),
+      ],
     );
   }
 }
 ```
 
-### Piece image cache
+The `width` is that of the board. Its height follows from the dimensions of the variant and the
+shape of a square, which is 11:12. `ShogiboardGeometry` gives all the sizes.
 
-Piece images are managed by `ChessgroundImages`, a singleton cache that holds decoded `ui.Image` objects. Board widgets automatically load images on first render if the cache is empty — pieces are invisible for the duration of that load (typically one async frame).
+Sente is at the bottom when `orientation` is `Side.sente`, and moves first.
 
-To guarantee pieces are visible on the very first frame, pre-populate the cache before the board is displayed:
+### Controller
+
+- `updatePosition(game)` animates to the new position. Pass `animate: false` to switch at once, for
+  example to browse a history, and `resetPremove: true` if the position does not follow from the
+  current one.
+- To disable interaction, give game data whose `playerSide` is `PlayerSide.none`.
+- `selectSquare(square)` selects a piece on behalf of the user.
+- `premove` and `premoveNotifier` give the pending premove.
+
+### Hands
+
+`ShogiHand` shows the pieces in hand of one side, read from the SFEN of the controller. Give it the
+controller of the board, and put it anywhere in the same overlay as the board. The user then drops a
+piece by tapping it and a square, or by dragging it. `onMove` receives a `DropMove`. A hand can also
+be vertical, with `axis`. Chushogi has no hands.
+
+### Promotion
+
+If a move can promote but does not have to, the board shows a selector, and calls `onMove` once the
+user has chosen, with `NormalMove.promotion` set. In kyotoshogi the user also chooses which face to
+drop.
+
+### Premoves
+
+When `playerSide` is the side that is not to move, the user can make a premove or a predrop, unless
+`ShogiboardSettings.enablePremoves` is false. The board keeps it in the controller, and your app plays
+it after the move of the opponent:
 
 ```dart
-// in main() or your app startup, before showing any board
-await ChessgroundImages.instance.loadAll(
-  PieceSet.stauntyAssets,
-  devicePixelRatio: WidgetsBinding
-      .instance.platformDispatcher.implicitView?.devicePixelRatio,
+controller.updatePosition(gameDataAfterOpponentMove);
+final premove = controller.premove;
+if (premove != null) {
+  controller.premove = null;
+  if (position.isLegal(premove)) play(premove);
+}
+```
+
+### Variants
+
+Set `GameData.rule` (or `rule` of `StaticShogiboard` and `ShogiboardEditor`). It decides the board
+dimensions and the roles. Use a piece set of that variant, see below.
+
+In chushogi some pieces can move twice in a turn. The board reports each step as a move; see the
+documentation of `Shogiboard` for how to handle them.
+
+### Settings and themes
+
+`ShogiboardSettings` configures the look and the behaviour of a board and its hands:
+
+```dart
+ShogiboardSettings(
+  colorScheme: ShogiboardTheme.kaya1.colorScheme,
+  pieceAssets: StandardPieceSet.kanjiLight.assets,
+  fileNotation: CoordinateNotation.numeric,
+  rankNotation: CoordinateNotation.japanese,
+  border: const BoardBorder(color: Color(0xFF6D4C2F), width: 12),
+)
+```
+
+`ShogiboardTheme.values` lists the bundled themes, and `ShogiboardColorScheme` can be used to make
+others.
+
+### Piece sets
+
+`pieceSetsFor(rule)` lists the bundled sets of a variant, the default one first: they are
+`StandardPieceSet` (shogi, minishogi, annanshogi, checkshogi), `ChushogiPieceSet`,
+`KyotoshogiPieceSet` and `DobutsuPieceSet`. The default of the settings, `kDefaultPieceAssets`, only
+has the pieces of standard shogi. Your own images can be used with `PieceAssets.directory` or
+`PieceAssets.map`.
+
+Images are cached by `ShogigroundImages`. Boards load them when needed, so pieces can be invisible
+for a frame. To avoid it, load them beforehand:
+
+```dart
+await ShogigroundImages.instance.loadAll(
+  StandardPieceSet.ryoko1Kanji.assets,
+  devicePixelRatio: WidgetsBinding.instance.platformDispatcher.implicitView?.devicePixelRatio,
 );
 ```
 
-When switching piece sets at runtime, clear the old images first:
+`ShogigroundImages.instance.clear()` empties the cache, and `evict` removes a single image.
+
+### Static board and editor
+
+`StaticShogiboard` shows an SFEN, and animates when it changes. It suits scrollable lists.
 
 ```dart
-ChessgroundImages.instance.clear();
-await ChessgroundImages.instance.loadAll(newPieceAssets);
+StaticShogiboard(
+  width: 200,
+  rule: Rule.minishogi,
+  orientation: Side.sente,
+  sfen: initialSfen(Rule.minishogi),
+)
 ```
 
-If you only need to evict a single image, use `ChessgroundImages.instance.evict(asset)`.
+`ShogiboardEditor` shows `Pieces` that the user can drag around or paint. Your app keeps them, using
+the `onDroppedPiece`, `onDiscardedPiece` and `onEditedSquare` callbacks. `readBoardSfen`,
+`writeBoardSfen`, `readHandsSfen` and `writeHandsSfen` convert from and to SFEN.
 
-## Usage
+## Example
 
-See the example app for:
-- Random Bot: an interactable board for one player playing against a random bot,
-- Free Play: an interactable board for two players sitting opposite to each other,
-- Board editor: a board editor to create positions,
-- Draw Shapes: activate the draw shapes feature and draw on the board using 2
-- Board Thumbnails: a demo screen showing over hundred different boards in a grid,
-  fingers.
+The [example app](example) has a full game of each variant, premoves against a random mover, an
+editor, a grid of thumbnails and the settings.
 
-## Swift Package (iOS/macOS)
+## Swift package (iOS/macOS)
 
-This repository also ships a Swift package (`ChessgroundAssets`) that exposes the
-same board textures, piece images, and theme colour data as an Xcode asset catalog.
-It is intended for native iOS/macOS targets such as WidgetKit extensions that need
-to render a chessboard matching the Flutter app's appearance.
-
-### Adding the dependency
-
-In Xcode: **File → Add Package Dependencies**, enter the repository URL, and add
-the `ChessgroundAssets` library to your target.
-
-Or in `Package.swift`:
+The repository is also a Swift package, `ShogigroundAssets`, which gives native targets such as
+WidgetKit extensions the same board and piece images and theme colours.
 
 ```swift
-.package(url: "https://github.com/lichess-org/flutter-chessground", from: "10.0.0")
+.package(url: "https://github.com/WandererXII/flutter-shogiground", branch: "main")
 ```
-
-### Loading assets
-
-Pass `ChessgroundAssets.bundle` wherever you load a board or piece image:
 
 ```swift
-import ChessgroundAssets
+import ShogigroundAssets
 
-// Board texture (image-backed themes)
-Image("board_wood2", bundle: ChessgroundAssets.bundle)
+Image("board_kaya1", bundle: ShogigroundAssets.bundle)
+Image("piece_standard_ryoko_1kanji_up_pawn", bundle: ShogigroundAssets.bundle)
 
-// Piece image
-Image("piece_staunty_wK", bundle: ChessgroundAssets.bundle)
+let theme = ShogiboardTheme.from(themeName: "kaya1")
 ```
 
-**Asset naming conventions**
+Board images are named `board_<file name>`, and piece images `piece_<variant>_<set>_<file name>`,
+after the files of `assets/`, with `-` replaced by `_`. Theme names are those of the Dart
+`ShogiboardTheme` enum.
 
-| Asset | Name pattern | Example |
-|-------|-------------|---------|
-| Board texture | `board_{name}` | `board_blueMarble`, `board_wood3` |
-| Piece image | `piece_{set}_{color}{kind}` | `piece_staunty_wK`, `piece_california_bQ` |
-
-`name` matches the Dart `ChessboardColorScheme` constant. `set` is the camelCase
-piece-set name matching the Dart `PieceSet` enum `.name` value. `color` is `w`/`b`
-and `kind` is `K`/`Q`/`R`/`B`/`N`/`P`.
-
-### Board theme colours
-
-`ChessboardTheme` maps Dart theme names to light/dark square colours, last-move
-highlight, and board image name:
-
-```swift
-let theme = ChessboardTheme.from(themeName: "wood2", pieceSet: "staunty")
-
-theme.lightSquare       // Color
-theme.darkSquare        // Color
-theme.lastMoveHighlight // Color
-theme.boardImageName    // "board_wood2" — nil for solid-colour themes
-theme.pieceSet          // "staunty"
-```
-
-Theme names and colour values mirror the Dart `ChessboardColorScheme` constants.
-Unrecognised names fall back to the default brown solid-colour theme.
-
-### Maintaining the Swift assets
-
-The asset catalog at `swift/Sources/ChessgroundAssets/Assets.xcassets/` is
-generated from the canonical Flutter assets in `assets/`. After adding, removing,
-or updating board textures or piece sets, regenerate and commit:
+The asset catalog is generated. After changing the assets, run and commit:
 
 ```sh
 ./scripts/gen-swift-xcassets.sh
 ```
 
-The script reads directly from `assets/` — no pub cache or Flutter tooling needed.
-SPM consumers then get the updated assets by bumping to the new release tag.
+## Credits
+
+This package is a fork of [flutter-chessground](https://github.com/lichess-org/flutter-chessground)
+by the lichess.org developers.
+
+The piece sets and boards come from lishogi and have their own authors and licences, some of which
+forbid commercial use. See [assets/CREDITS.md](assets/CREDITS.md) before shipping them.
+
+The code is licensed as described in [LICENSE](LICENSE).

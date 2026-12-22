@@ -1,13 +1,15 @@
 import 'dart:async';
 
-import 'package:dartchess/dartchess.dart';
+import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import '../board_settings.dart';
-import '../fen.dart';
+import '../sfen.dart';
 import '../images.dart';
 import '../models.dart';
+import '../piece_set.dart';
 import 'animation.dart';
+import 'background.dart';
 import 'board_border.dart';
 import 'board_painter.dart';
 import 'color_filter.dart';
@@ -15,48 +17,56 @@ import 'geometry.dart';
 import 'highlight.dart';
 import 'shape.dart';
 
-/// A chessboard widget that cannot be interacted with (other than an optional
+/// A shogiboard widget that cannot be interacted with (other than an optional
 /// [onTouchedSquare] callback).
 ///
 /// This widget makes use of [Scrollable.recommendDeferredLoadingForContext] to
 /// avoid loading pieces when rapidly scrolling.
 /// This should allow for a better scrolling experience when displaying a lot of
-/// chessboards in a [ListView] or [GridView].
+/// shogiboards in a [ListView] or [GridView].
 ///
-/// The [fen] property is used to describe the position of the board.
-/// Pass a new FEN to update the board position. The board will animate the pieces to their new positions.
-class StaticChessboard extends StatefulWidget with ChessboardGeometry {
-  const StaticChessboard({
-    required double size,
+/// The [sfen] property is used to describe the position of the board.
+/// Pass a new SFEN to update the board position. The board will animate the pieces to their new positions.
+class StaticShogiboard extends StatefulWidget {
+  const StaticShogiboard({
+    required this.width,
+    this.rule = Rule.shogi,
     required this.orientation,
-    required this.fen,
+    required this.sfen,
     this.lastMove,
-    this.settings = const StaticChessboardSettings(),
+    this.settings = const StaticShogiboardSettings(),
     this.shapes = const {},
     this.squareHighlights = const {},
     this.onTouchedSquare,
     super.key,
-  }) : _size = size;
+  });
 
-  /// Visual size of the board, including the optional border.
-  final double _size;
+  /// Visual width of the board, including the optional border.
+  final double width;
 
-  /// Visual size of the board, excluding the optional border.
-  @override
-  double get size => _size - (settings.border?.width ?? 0) * 2;
+  /// The shogi variant, which decides the board dimensions and the pieces.
+  final Rule rule;
+
+  /// Geometry of the board, excluding the optional border.
+  ShogiboardGeometry get geometry => ShogiboardGeometry.fromRule(
+    rule,
+    width: width - (settings.border?.width ?? 0) * 2,
+    orientation: orientation,
+  );
 
   /// Side by which the board is oriented.
-  @override
   final Side orientation;
 
-  /// FEN string describing the position of the board.
-  final String fen;
+  /// SFEN string describing the position of the board.
+  ///
+  /// It can be a full SFEN or its board part alone.
+  final String sfen;
 
   /// Last move played, used to highlight corresponding squares.
-  final Move? lastMove;
+  final MoveOrDrop? lastMove;
 
   /// Visual settings of the board.
-  final StaticChessboardSettings settings;
+  final StaticShogiboardSettings settings;
 
   /// Optional set of [Shape] to be drawn on the board.
   final Set<Shape> shapes;
@@ -68,10 +78,10 @@ class StaticChessboard extends StatefulWidget with ChessboardGeometry {
   final void Function(Square)? onTouchedSquare;
 
   @override
-  State<StaticChessboard> createState() => _StaticChessboardState();
+  State<StaticShogiboard> createState() => _StaticShogiboardState();
 }
 
-class _StaticChessboardState extends State<StaticChessboard> with SingleTickerProviderStateMixin {
+class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerProviderStateMixin {
   bool _deferImagesLoading = false;
   bool _imagesLoaded = false;
   bool _highlightImagesLoaded = false;
@@ -91,13 +101,13 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
   late final CurvedAnimation _translationAnimation;
   late final CurvedAnimation _fadeAnimation;
 
-  StaticChessboardSettings get settings => widget.settings;
+  StaticShogiboardSettings get settings => widget.settings;
 
   @override
   void initState() {
     super.initState();
     _gameNotifier = ValueNotifier(null);
-    _piecesNotifier = ValueNotifier(readFen(widget.fen));
+    _piecesNotifier = ValueNotifier(readBoardSfen(widget.rule, widget.sfen));
     _translatingPiecesNotifier = ValueNotifier({});
     _fadingPiecesNotifier = ValueNotifier({});
     _pieceAnimationController = AnimationController(
@@ -118,9 +128,9 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
           occupiedSquares: const {},
           lastMove: settings.showLastMove ? widget.lastMove : null,
           premove: null,
-          checkSquare: null,
+          checks: const {},
         );
-    _imagesLoaded = ChessgroundImages.instance.isAllLoaded(settings.pieceAssets);
+    _imagesLoaded = ShogigroundImages.instance.isAllLoaded(settings.pieceAssets);
     if (!_imagesLoaded) _loadImages(settings.pieceAssets);
     _highlightImagesLoaded = _areHighlightImagesLoaded();
     if (!_highlightImagesLoaded) _loadHighlightImages();
@@ -128,18 +138,18 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
 
   Future<void> _loadImages(PieceAssets assets) async {
     final dpr = WidgetsBinding.instance.platformDispatcher.implicitView?.devicePixelRatio;
-    await ChessgroundImages.instance.loadAll(assets, devicePixelRatio: dpr);
+    await ShogigroundImages.instance.loadAll(assets, devicePixelRatio: dpr);
     if (mounted) setState(() => _imagesLoaded = true);
   }
 
   bool _areHighlightImagesLoaded() {
     final lastMoveImage = settings.colorScheme.lastMove.image;
-    if (lastMoveImage != null && ChessgroundImages.instance.get(lastMoveImage) == null) {
+    if (lastMoveImage != null && ShogigroundImages.instance.get(lastMoveImage) == null) {
       return false;
     }
     for (final highlight in widget.squareHighlights.values) {
       final image = highlight.details.image;
-      if (image != null && ChessgroundImages.instance.get(image) == null) {
+      if (image != null && ShogigroundImages.instance.get(image) == null) {
         return false;
       }
     }
@@ -157,7 +167,7 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
     }
     if (images.isEmpty) return;
     await Future.wait<void>([
-      for (final img in images) ChessgroundImages.instance.load(img, devicePixelRatio: dpr),
+      for (final img in images) ShogigroundImages.instance.load(img, devicePixelRatio: dpr),
     ]);
     if (mounted) setState(() => _highlightImagesLoaded = true);
   }
@@ -177,11 +187,11 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
   }
 
   @override
-  void didUpdateWidget(covariant StaticChessboard oldWidget) {
+  void didUpdateWidget(covariant StaticShogiboard oldWidget) {
     super.didUpdateWidget(oldWidget);
 
     if (oldWidget.settings.pieceAssets != settings.pieceAssets) {
-      _imagesLoaded = ChessgroundImages.instance.isAllLoaded(settings.pieceAssets);
+      _imagesLoaded = ShogigroundImages.instance.isAllLoaded(settings.pieceAssets);
       if (!_imagesLoaded) _loadImages(settings.pieceAssets);
     }
 
@@ -204,21 +214,22 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
         occupiedSquares: const {},
         lastMove: settings.showLastMove ? widget.lastMove : null,
         premove: null,
-        checkSquare: null,
+        checks: const {},
       );
     }
 
-    if (oldWidget.fen == widget.fen) {
+    final isRuleChange = oldWidget.rule != widget.rule;
+    if (oldWidget.sfen == widget.sfen && !isRuleChange) {
       return;
     }
 
     _translatingPiecesNotifier.value = {};
     _fadingPiecesNotifier.value = {};
 
-    final newPieces = readFen(widget.fen);
+    final newPieces = readBoardSfen(widget.rule, widget.sfen);
 
-    if (settings.animationDuration > Duration.zero) {
-      final (tp, fp) = preparePieceAnimations(pieces, newPieces);
+    if (settings.animationDuration > Duration.zero && !isRuleChange) {
+      final (tp, fp) = preparePieceAnimations(pieces, newPieces, rule: widget.rule);
       _translatingPiecesNotifier.value = tp;
       _fadingPiecesNotifier.value = fp;
     }
@@ -256,19 +267,13 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
     final imagesLoaded = _imagesLoaded && !_deferImagesLoading;
     final hasBorder = settings.border != null;
 
-    final background =
-        !hasBorder && settings.enableCoordinates
-            ? widget.orientation == Side.white
-                ? settings.colorScheme.whiteCoordBackground
-                : settings.colorScheme.blackCoordBackground
-            : settings.colorScheme.background;
+    final geometry = widget.geometry;
 
     final piecesPainter = PiecesPainter(
       piecesNotifier: _piecesNotifier,
       translatingPiecesNotifier: _translatingPiecesNotifier,
       pieceAssets: settings.pieceAssets,
-      squareSize: widget.squareSize,
-      orientation: widget.orientation,
+      geometry: geometry,
       draggedPieceSquareNotifier: null,
       gameNotifier: _gameNotifier,
       pendingPromotionNotifier: _noPendingPromotionNotifier,
@@ -279,8 +284,7 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
 
     final fadingPiecesPainter = FadingPiecesPainter(
       fadingPiecesNotifier: _fadingPiecesNotifier,
-      squareSize: widget.squareSize,
-      orientation: widget.orientation,
+      geometry: geometry,
       pieceAssets: settings.pieceAssets,
       blindfoldMode: settings.blindfoldMode,
       pieceOrientationBehavior: settings.pieceOrientationBehavior,
@@ -290,8 +294,7 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
 
     final translatingPiecesPainter = TranslatingPiecesPainter(
       translatingPiecesNotifier: _translatingPiecesNotifier,
-      squareSize: widget.squareSize,
-      orientation: widget.orientation,
+      geometry: geometry,
       pieceAssets: settings.pieceAssets,
       blindfoldMode: settings.blindfoldMode,
       pieceOrientationBehavior: settings.pieceOrientationBehavior,
@@ -306,8 +309,7 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
 
     final highlightsPainter = HighlightsPainter(
       interactionNotifier: _highlightNotifier,
-      squareSize: widget.squareSize,
-      orientation: widget.orientation,
+      geometry: geometry,
       showLastMove: settings.showLastMove,
       premoveColor: settings.colorScheme.validPremoves,
       lastMoveDetails: settings.colorScheme.lastMove,
@@ -322,14 +324,20 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
         brightness: settings.brightness,
         contrast: settings.contrast,
         hue: settings.hue,
-        child: SizedBox.square(dimension: widget.size, child: background),
+        child: ShogiboardBackground(
+          geometry: geometry,
+          colorScheme: settings.colorScheme,
+          coordinates: !hasBorder && settings.enableCoordinates,
+          fileNotation: settings.fileNotation,
+          rankNotation: settings.rankNotation,
+        ),
       ),
-      CustomPaint(size: Size.square(widget.size), painter: highlightsPainter),
+      CustomPaint(size: geometry.size, painter: highlightsPainter),
     ];
 
-    Widget board = SizedBox.square(
+    Widget board = SizedBox.fromSize(
       key: const ValueKey('board-container'),
-      dimension: widget.size,
+      size: geometry.size,
       child: Stack(
         alignment: Alignment.topLeft,
         clipBehavior: Clip.none,
@@ -346,11 +354,15 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
             )
           else
             ...highlightedBackground,
-          CustomPaint(size: Size.square(widget.size), painter: fadingPiecesPainter),
-          CustomPaint(size: Size.square(widget.size), painter: piecesPainter),
-          CustomPaint(size: Size.square(widget.size), painter: translatingPiecesPainter),
+          CustomPaint(size: geometry.size, painter: fadingPiecesPainter),
+          CustomPaint(size: geometry.size, painter: piecesPainter),
+          CustomPaint(size: geometry.size, painter: translatingPiecesPainter),
           for (final shape in widget.shapes)
-            BoardShapeWidget(shape: shape, size: widget.size, orientation: widget.orientation),
+            BoardShapeWidget(
+              shape: shape,
+              geometry: geometry,
+              pieceOrientationBehavior: settings.pieceOrientationBehavior,
+            ),
         ],
       ),
     );
@@ -359,7 +371,7 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
       board = Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (event) {
-          final square = widget.offsetSquare(event.localPosition);
+          final square = geometry.offsetSquare(event.localPosition);
           if (square != null) widget.onTouchedSquare!(square);
         },
         child: board,
@@ -367,11 +379,12 @@ class _StaticChessboardState extends State<StaticChessboard> with SingleTickerPr
     }
 
     if (hasBorder) {
-      board = BorderedChessboard(
-        size: widget.size,
-        orientation: widget.orientation,
+      board = BorderedShogiboard(
+        geometry: geometry,
         border: settings.border!,
         showCoordinates: settings.enableCoordinates,
+        fileNotation: settings.fileNotation,
+        rankNotation: settings.rankNotation,
         borderRadius: settings.borderRadius,
         boxShadow: settings.boxShadow,
         brightness: settings.brightness,

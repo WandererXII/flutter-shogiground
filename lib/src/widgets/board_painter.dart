@@ -1,13 +1,17 @@
-import 'dart:math' show pi;
 import 'dart:ui' as ui;
 
-import 'package:dartchess/dartchess.dart';
+import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/widgets.dart';
 
 import '../board_settings.dart';
 import '../images.dart';
 import '../models.dart';
+import '../piece_set.dart';
 import 'animation.dart';
+import 'geometry.dart';
+
+/// How much bigger than its square a dropped piece is when it starts to appear.
+const double _kDropScale = 1.3;
 
 /// Holds the board's interactive highlight state and notifies [HighlightsPainter]
 /// to repaint without triggering a widget rebuild.
@@ -27,13 +31,13 @@ class BoardHighlightNotifier extends ChangeNotifier {
   Set<Square> occupiedSquares = const {};
 
   /// The last move played, highlighted on the board.
-  Move? lastMove;
+  MoveOrDrop? lastMove;
 
   /// The premove set by the user, if any.
-  Move? premove;
+  MoveOrDrop? premove;
 
-  /// The square of the king in check, if any.
-  Square? checkSquare;
+  /// The squares of the royal pieces in check.
+  Set<Square> checks = const {};
 
   /// Updates all highlight state in one batch and notifies listeners once.
   void update({
@@ -41,9 +45,9 @@ class BoardHighlightNotifier extends ChangeNotifier {
     required Set<Square> moveDests,
     required Set<Square> premoveDests,
     required Set<Square> occupiedSquares,
-    required Move? lastMove,
-    required Move? premove,
-    required Square? checkSquare,
+    required MoveOrDrop? lastMove,
+    required MoveOrDrop? premove,
+    required Set<Square> checks,
   }) {
     this.selected = selected;
     this.moveDests = moveDests;
@@ -51,13 +55,13 @@ class BoardHighlightNotifier extends ChangeNotifier {
     this.occupiedSquares = occupiedSquares;
     this.lastMove = lastMove;
     this.premove = premove;
-    this.checkSquare = checkSquare;
+    this.checks = checks;
     notifyListeners();
   }
 }
 
 /// Paints square highlights: the last move, selection, valid move destinations,
-/// premove squares, user-defined square highlights, and the check square.
+/// premove squares, user-defined square highlights, and the checks.
 ///
 /// Repaints are driven by [interactionNotifier] so highlight changes do not
 /// trigger a widget rebuild.
@@ -65,8 +69,7 @@ class HighlightsPainter extends CustomPainter {
   /// Creates a painter for the board's square highlights.
   HighlightsPainter({
     required this.interactionNotifier,
-    required this.squareSize,
-    required this.orientation,
+    required this.geometry,
     required this.showLastMove,
     required this.premoveColor,
     required this.lastMoveDetails,
@@ -79,11 +82,8 @@ class HighlightsPainter extends CustomPainter {
   /// The mutable highlight state this painter listens to for repaints.
   final BoardHighlightNotifier interactionNotifier;
 
-  /// The size of a single square in logical pixels.
-  final double squareSize;
-
-  /// The side the board is oriented towards.
-  final Side orientation;
+  /// The geometry of the board.
+  final ShogiboardGeometry geometry;
 
   /// Whether the last move should be highlighted.
   final bool showLastMove;
@@ -116,29 +116,30 @@ class HighlightsPainter extends CustomPainter {
     final premoveDests = interactionNotifier.premoveDests;
     final lastMove = interactionNotifier.lastMove;
     final premove = interactionNotifier.premove;
-    final checkSquare = interactionNotifier.checkSquare;
+    final checks = interactionNotifier.checks;
 
     if (showLastMove && lastMove != null) {
-      for (final square in lastMove.squares) {
+      // A lion can return to its origin, which must not be highlighted twice.
+      for (final square in lastMove.squares.toSet()) {
         if (premove == null || !premove.hasSquare(square)) {
-          _drawHighlight(canvas, _squareRect(square, squareSize, orientation), lastMoveDetails);
+          _drawHighlight(canvas, geometry.squareRect(square), lastMoveDetails);
         }
       }
     }
 
     if (premove != null) {
       final paint = Paint()..color = premoveColor;
-      for (final square in premove.squares) {
-        canvas.drawRect(_squareRect(square, squareSize, orientation), paint);
+      for (final square in premove.squares.toSet()) {
+        canvas.drawRect(geometry.squareRect(square), paint);
       }
     }
 
     if (selected != null) {
-      _drawHighlight(canvas, _squareRect(selected, squareSize, orientation), selectedDetails);
+      _drawHighlight(canvas, geometry.squareRect(selected), selectedDetails);
     }
 
     for (final MapEntry(key: square, value: details) in squareHighlights.entries) {
-      _drawHighlight(canvas, _squareRect(square, squareSize, orientation), details);
+      _drawHighlight(canvas, geometry.squareRect(square), details);
     }
 
     if (moveDests.isNotEmpty) {
@@ -148,8 +149,8 @@ class HighlightsPainter extends CustomPainter {
       _drawDests(canvas, premoveDests, premoveColor);
     }
 
-    if (checkSquare != null) {
-      _drawCheck(canvas, checkSquare);
+    for (final square in checks) {
+      _drawCheck(canvas, square);
     }
   }
 
@@ -159,7 +160,7 @@ class HighlightsPainter extends CustomPainter {
       canvas.drawRect(rect, Paint()..color = details.solidColor!);
     }
     if (details.image != null) {
-      final image = ChessgroundImages.instance.get(details.image!);
+      final image = ShogigroundImages.instance.get(details.image!);
       if (image != null) {
         final src = Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
         canvas.drawImageRect(image, src, rect, Paint()..filterQuality = FilterQuality.medium);
@@ -168,6 +169,7 @@ class HighlightsPainter extends CustomPainter {
   }
 
   void _drawDests(Canvas canvas, Iterable<Square> dests, Color color) {
+    final squareSize = geometry.squareSize.shortestSide;
     final fillPaint = Paint()..color = color;
     final strokePaint =
         Paint()
@@ -175,7 +177,7 @@ class HighlightsPainter extends CustomPainter {
           ..strokeWidth = squareSize / 5
           ..style = PaintingStyle.stroke;
     for (final dest in dests) {
-      final rect = _squareRect(dest, squareSize, orientation);
+      final rect = geometry.squareRect(dest);
       final center = rect.center;
       if (interactionNotifier.occupiedSquares.contains(dest)) {
         canvas.save();
@@ -189,7 +191,7 @@ class HighlightsPainter extends CustomPainter {
   }
 
   void _drawCheck(Canvas canvas, Square square) {
-    final rect = _squareRect(square, squareSize, orientation);
+    final rect = geometry.squareRect(square);
     final layerPaint = Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0);
     canvas.saveLayer(rect, layerPaint);
     const gradient = RadialGradient(
@@ -205,8 +207,7 @@ class HighlightsPainter extends CustomPainter {
   @override
   bool shouldRepaint(HighlightsPainter oldDelegate) {
     return highlightImagesLoaded != oldDelegate.highlightImagesLoaded ||
-        squareSize != oldDelegate.squareSize ||
-        orientation != oldDelegate.orientation ||
+        geometry != oldDelegate.geometry ||
         showLastMove != oldDelegate.showLastMove ||
         premoveColor != oldDelegate.premoveColor ||
         lastMoveDetails != oldDelegate.lastMoveDetails ||
@@ -228,8 +229,7 @@ class PiecesPainter extends CustomPainter {
     required this.piecesNotifier,
     required this.translatingPiecesNotifier,
     required this.pieceAssets,
-    required this.squareSize,
-    required this.orientation,
+    required this.geometry,
     required ValueNotifier<Square?>? draggedPieceSquareNotifier,
     required this.gameNotifier,
     required this.pendingPromotionNotifier,
@@ -260,14 +260,11 @@ class PiecesPainter extends CustomPainter {
   /// The current pieces on the board, keyed by square.
   Pieces get pieces => piecesNotifier.value;
 
-  /// The assets used to render each piece kind.
+  /// The assets used to render the pieces.
   final PieceAssets pieceAssets;
 
-  /// The size of a single square in logical pixels.
-  final double squareSize;
-
-  /// The side the board is oriented towards.
-  final Side orientation;
+  /// The geometry of the board.
+  final ShogiboardGeometry geometry;
 
   final ValueNotifier<Square?>? _draggedPieceSquareNotifier;
 
@@ -275,7 +272,7 @@ class PiecesPainter extends CustomPainter {
   final ValueNotifier<GameData?> gameNotifier;
 
   /// The pending promotion move, whose origin square is skipped while pending.
-  final ValueNotifier<NormalMove?> pendingPromotionNotifier;
+  final ValueNotifier<MoveOrDrop?> pendingPromotionNotifier;
 
   /// Whether pieces should be hidden (blindfold mode).
   final bool blindfoldMode;
@@ -284,7 +281,10 @@ class PiecesPainter extends CustomPainter {
   final PieceOrientationBehavior pieceOrientationBehavior;
 
   /// The origin square of the pending promotion, if any.
-  Square? get promotionMoveFrom => pendingPromotionNotifier.value?.from;
+  Square? get promotionMoveFrom => switch (pendingPromotionNotifier.value) {
+    NormalMove(:final from) => from,
+    _ => null,
+  };
 
   /// The side currently to move, if known.
   Side? get sideToMove => gameNotifier.value?.sideToMove;
@@ -302,7 +302,7 @@ class PiecesPainter extends CustomPainter {
     final pieces = piecesNotifier.value;
     final translatingPieces = translatingPiecesNotifier.value;
     final draggedPieceSquare = _draggedPieceSquareNotifier?.value;
-    final promotionMoveFrom = pendingPromotionNotifier.value?.from;
+    final promotionMoveFrom = this.promotionMoveFrom;
     final sideToMove = game?.sideToMove;
     final paint = Paint()..filterQuality = FilterQuality.medium;
     for (final entry in pieces.entries) {
@@ -312,36 +312,27 @@ class PiecesPainter extends CustomPainter {
           square == promotionMoveFrom) {
         continue;
       }
-      final asset = pieceAssets[entry.value.kind];
-      if (asset == null) continue;
-      final image = ChessgroundImages.instance.get(asset);
+      final asset = pieceAssets.assetFor(
+        entry.value,
+        facingUp: pieceOrientationBehavior.isFacingUp(
+          entry.value.side,
+          orientation: geometry.orientation,
+          sideToMove: sideToMove,
+        ),
+      );
+      final image = ShogigroundImages.instance.get(asset);
       if (image == null) continue;
 
-      final dst = _squareRect(square, squareSize, orientation);
+      final dst = geometry.squareRect(square);
       final src = Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
-      if (_isUpsideDown(
-        entry.value.color,
-        behavior: pieceOrientationBehavior,
-        orientation: orientation,
-        sideToMove: sideToMove,
-      )) {
-        canvas.save();
-        canvas.translate(dst.center.dx, dst.center.dy);
-        canvas.rotate(pi);
-        canvas.translate(-dst.center.dx, -dst.center.dy);
-        canvas.drawImageRect(image, src, dst, paint);
-        canvas.restore();
-      } else {
-        canvas.drawImageRect(image, src, dst, paint);
-      }
+      canvas.drawImageRect(image, src, dst, paint);
     }
   }
 
   @override
   bool shouldRepaint(PiecesPainter oldDelegate) {
     return imagesLoaded != oldDelegate.imagesLoaded ||
-        squareSize != oldDelegate.squareSize ||
-        orientation != oldDelegate.orientation ||
+        geometry != oldDelegate.geometry ||
         blindfoldMode != oldDelegate.blindfoldMode ||
         pieceAssets != oldDelegate.pieceAssets ||
         pieceOrientationBehavior != oldDelegate.pieceOrientationBehavior;
@@ -356,8 +347,7 @@ class FadingPiecesPainter extends CustomPainter {
   /// Creates a painter for pieces fading out of view.
   FadingPiecesPainter({
     required this.fadingPiecesNotifier,
-    required this.squareSize,
-    required this.orientation,
+    required this.geometry,
     required this.pieceAssets,
     required this.blindfoldMode,
     required this.pieceOrientationBehavior,
@@ -372,13 +362,10 @@ class FadingPiecesPainter extends CustomPainter {
   /// The pieces currently fading out, keyed by square.
   FadingPieces get fadingPieces => fadingPiecesNotifier.value;
 
-  /// The size of a single square in logical pixels.
-  final double squareSize;
+  /// The geometry of the board.
+  final ShogiboardGeometry geometry;
 
-  /// The side the board is oriented towards.
-  final Side orientation;
-
-  /// The assets used to render each piece kind.
+  /// The assets used to render the pieces.
   final PieceAssets pieceAssets;
 
   /// Whether pieces should be hidden (blindfold mode).
@@ -408,36 +395,27 @@ class FadingPiecesPainter extends CustomPainter {
       final square = entry.key;
       final piece = entry.value;
 
-      final asset = pieceAssets[piece.kind];
-      if (asset == null) continue;
-      final image = ChessgroundImages.instance.get(asset);
+      final asset = pieceAssets.assetFor(
+        piece,
+        facingUp: pieceOrientationBehavior.isFacingUp(
+          piece.side,
+          orientation: geometry.orientation,
+          sideToMove: sideToMove,
+        ),
+      );
+      final image = ShogigroundImages.instance.get(asset);
       if (image == null) continue;
 
-      final dst = _squareRect(square, squareSize, orientation);
+      final dst = geometry.squareRect(square);
       final src = Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
 
-      if (_isUpsideDown(
-        piece.color,
-        behavior: pieceOrientationBehavior,
-        orientation: orientation,
-        sideToMove: sideToMove,
-      )) {
-        canvas.save();
-        canvas.translate(dst.center.dx, dst.center.dy);
-        canvas.rotate(pi);
-        canvas.translate(-dst.center.dx, -dst.center.dy);
-        canvas.drawImageRect(image, src, dst, paint);
-        canvas.restore();
-      } else {
-        canvas.drawImageRect(image, src, dst, paint);
-      }
+      canvas.drawImageRect(image, src, dst, paint);
     }
   }
 
   @override
   bool shouldRepaint(FadingPiecesPainter oldDelegate) {
-    return squareSize != oldDelegate.squareSize ||
-        orientation != oldDelegate.orientation ||
+    return geometry != oldDelegate.geometry ||
         blindfoldMode != oldDelegate.blindfoldMode ||
         pieceAssets != oldDelegate.pieceAssets ||
         pieceOrientationBehavior != oldDelegate.pieceOrientationBehavior;
@@ -446,14 +424,15 @@ class FadingPiecesPainter extends CustomPainter {
 
 /// Paints all translating pieces for the current animation frame.
 ///
+/// The pieces that come from the hand fade in on their square instead, while shrinking to its size.
+///
 /// Driven by [animation] as the repaint listenable — only [paint] runs per
 /// frame, no widget rebuild.
 class TranslatingPiecesPainter extends CustomPainter {
   /// Creates a painter for pieces animating between squares.
   TranslatingPiecesPainter({
     required this.translatingPiecesNotifier,
-    required this.squareSize,
-    required this.orientation,
+    required this.geometry,
     required this.pieceAssets,
     required this.blindfoldMode,
     required this.pieceOrientationBehavior,
@@ -468,13 +447,10 @@ class TranslatingPiecesPainter extends CustomPainter {
   /// The pieces currently animating, keyed by destination square.
   TranslatingPieces get translatingPieces => translatingPiecesNotifier.value;
 
-  /// The size of a single square in logical pixels.
-  final double squareSize;
+  /// The geometry of the board.
+  final ShogiboardGeometry geometry;
 
-  /// The side the board is oriented towards.
-  final Side orientation;
-
-  /// The assets used to render each piece kind.
+  /// The assets used to render the pieces.
   final PieceAssets pieceAssets;
 
   /// Whether pieces should be hidden (blindfold mode).
@@ -502,46 +478,49 @@ class TranslatingPiecesPainter extends CustomPainter {
       final fromSquare = entry.value.from;
       final piece = entry.value.piece;
 
-      final asset = pieceAssets[piece.kind];
-      if (asset == null) continue;
-      final image = ChessgroundImages.instance.get(asset);
+      final asset = pieceAssets.assetFor(
+        piece,
+        facingUp: pieceOrientationBehavior.isFacingUp(
+          piece.side,
+          orientation: geometry.orientation,
+          sideToMove: sideToMove,
+        ),
+      );
+      final image = ShogigroundImages.instance.get(asset);
       if (image == null) continue;
 
-      final orientationFactor = orientation == Side.white ? 1 : -1;
-      final dx = -(toSquare.file - fromSquare.file).toDouble() * orientationFactor;
-      final dy = (toSquare.rank - fromSquare.rank).toDouble() * orientationFactor;
-
-      final toRect = _squareRect(toSquare, squareSize, orientation);
-      final dst = Rect.fromLTWH(
-        toRect.left + dx * squareSize * (1.0 - t),
-        toRect.top + dy * squareSize * (1.0 - t),
-        squareSize,
-        squareSize,
-      );
       final src = Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
 
-      if (_isUpsideDown(
-        piece.color,
-        behavior: pieceOrientationBehavior,
-        orientation: orientation,
-        sideToMove: sideToMove,
-      )) {
-        canvas.save();
-        canvas.translate(dst.center.dx, dst.center.dy);
-        canvas.rotate(pi);
-        canvas.translate(-dst.center.dx, -dst.center.dy);
-        canvas.drawImageRect(image, src, dst, paint);
-        canvas.restore();
-      } else {
-        canvas.drawImageRect(image, src, dst, paint);
+      if (fromSquare == null) {
+        final rect = geometry.squareRect(toSquare);
+        final scale = _kDropScale + (1 - _kDropScale) * t;
+        final dst = Rect.fromCenter(
+          center: rect.center,
+          width: rect.width * scale,
+          height: rect.height * scale,
+        );
+        final alpha = (255 * t).round().clamp(0, 255);
+        canvas.drawImageRect(
+          image,
+          src,
+          dst,
+          Paint()
+            ..filterQuality = FilterQuality.medium
+            ..color = Color.fromARGB(alpha, 255, 255, 255),
+        );
+        continue;
       }
+
+      final dst =
+          Offset.lerp(geometry.squareOffset(fromSquare), geometry.squareOffset(toSquare), t)! &
+          geometry.squareSize;
+      canvas.drawImageRect(image, src, dst, paint);
     }
   }
 
   @override
   bool shouldRepaint(TranslatingPiecesPainter oldDelegate) {
-    return squareSize != oldDelegate.squareSize ||
-        orientation != oldDelegate.orientation ||
+    return geometry != oldDelegate.geometry ||
         blindfoldMode != oldDelegate.blindfoldMode ||
         pieceAssets != oldDelegate.pieceAssets ||
         pieceOrientationBehavior != oldDelegate.pieceOrientationBehavior;
@@ -558,7 +537,6 @@ class DragPiecePainter extends CustomPainter {
     required this.image,
     required this.feedbackSize,
     required this.feedbackOffset,
-    required this.upsideDown,
     required this.positionNotifier,
   }) : super(repaint: positionNotifier);
 
@@ -566,13 +544,10 @@ class DragPiecePainter extends CustomPainter {
   final ui.Image? image;
 
   /// The size of the dragged piece in logical pixels.
-  final double feedbackSize;
+  final Size feedbackSize;
 
   /// The offset applied to the piece relative to the pointer position.
   final Offset feedbackOffset;
-
-  /// Whether the piece should be rendered upside down.
-  final bool upsideDown;
 
   /// The current pointer position the dragged piece follows.
   final ValueNotifier<Offset> positionNotifier;
@@ -581,33 +556,16 @@ class DragPiecePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final img = image;
     if (img == null) return;
-    final pos = positionNotifier.value;
-    final dst = Rect.fromLTWH(
-      pos.dx + feedbackOffset.dx,
-      pos.dy + feedbackOffset.dy,
-      feedbackSize,
-      feedbackSize,
-    );
+    final dst = (positionNotifier.value + feedbackOffset) & feedbackSize;
     final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
-    final paint = Paint()..filterQuality = FilterQuality.medium;
-    if (upsideDown) {
-      canvas.save();
-      canvas.translate(dst.center.dx, dst.center.dy);
-      canvas.rotate(pi);
-      canvas.translate(-dst.center.dx, -dst.center.dy);
-      canvas.drawImageRect(img, src, dst, paint);
-      canvas.restore();
-    } else {
-      canvas.drawImageRect(img, src, dst, paint);
-    }
+    canvas.drawImageRect(img, src, dst, Paint()..filterQuality = FilterQuality.medium);
   }
 
   @override
   bool shouldRepaint(DragPiecePainter oldDelegate) {
     return image != oldDelegate.image ||
         feedbackSize != oldDelegate.feedbackSize ||
-        feedbackOffset != oldDelegate.feedbackOffset ||
-        upsideDown != oldDelegate.upsideDown;
+        feedbackOffset != oldDelegate.feedbackOffset;
   }
 }
 
@@ -624,12 +582,12 @@ class DragSquareTargetPainter extends CustomPainter {
   }) : super(repaint: positionNotifier);
 
   /// The size of a single square in logical pixels.
-  final double squareSize;
+  final Size squareSize;
 
   /// The shape used to mark the target square.
   final DragTargetKind targetKind;
 
-  /// The current target position, or null when there is no target.
+  /// The top left corner of the target square, or null when there is no target.
   final ValueNotifier<Offset?> positionNotifier;
 
   @override
@@ -640,11 +598,11 @@ class DragSquareTargetPainter extends CustomPainter {
         Paint()
           ..color = const Color(0x33000000)
           ..style = PaintingStyle.fill;
+    final target = pos & squareSize;
     if (targetKind == DragTargetKind.circle) {
-      // pos is already offset by -squareSize/2 so the circle is centered on the square
-      canvas.drawCircle(Offset(pos.dx + squareSize, pos.dy + squareSize), squareSize, paint);
+      canvas.drawCircle(target.center, squareSize.longestSide, paint);
     } else {
-      canvas.drawRect(Rect.fromLTWH(pos.dx, pos.dy, squareSize, squareSize), paint);
+      canvas.drawRect(target, paint);
     }
   }
 
@@ -653,20 +611,3 @@ class DragSquareTargetPainter extends CustomPainter {
     return squareSize != oldDelegate.squareSize || targetKind != oldDelegate.targetKind;
   }
 }
-
-Rect _squareRect(Square square, double squareSize, Side orientation) {
-  final x = orientation == Side.black ? 7 - square.file : square.file;
-  final y = orientation == Side.black ? square.rank : 7 - square.rank;
-  return Rect.fromLTWH(x * squareSize, y * squareSize, squareSize, squareSize);
-}
-
-bool _isUpsideDown(
-  Side pieceColor, {
-  required PieceOrientationBehavior behavior,
-  required Side orientation,
-  Side? sideToMove,
-}) => switch (behavior) {
-  PieceOrientationBehavior.facingUser => false,
-  PieceOrientationBehavior.opponentUpsideDown => pieceColor == orientation.opposite,
-  PieceOrientationBehavior.sideToPlay => sideToMove == orientation.opposite,
-};

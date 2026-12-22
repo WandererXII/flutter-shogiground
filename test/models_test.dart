@@ -1,62 +1,58 @@
-import 'package:dartchess/dartchess.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chessground/chessground.dart';
+import 'package:shogiground/shogiground.dart';
+
+import 'test_utils.dart';
 
 void main() {
   group('Shape', () {
     test('implements hashCode/==', () {
       expect(
-        const Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a2),
-        const Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a2),
+        const Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9h),
+        const Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9h),
       );
       expect(
-        const Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a2).hashCode,
-        const Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a2).hashCode,
+        const Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9h).hashCode,
+        const Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9h).hashCode,
       );
       expect(
-        const Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a2),
-        isNot(const Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a3, scale: 0.9)),
+        const Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9h),
+        isNot(const Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9g, scale: 0.9)),
       );
       expect(
-        const Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a2).hashCode,
+        const Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9h).hashCode,
         isNot(
-          const Arrow(
-            color: Color(0xFF000000),
-            orig: Square.a1,
-            dest: Square.a3,
-            scale: 0.2,
-          ).hashCode,
+          const Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9g, scale: 0.2).hashCode,
         ),
       );
 
       expect(
-        const Circle(color: Color(0xFF000000), orig: Square.a1),
-        const Circle(color: Color(0xFF000000), orig: Square.a1),
+        const Circle(color: Color(0xFF000000), orig: Sq.s9i),
+        const Circle(color: Color(0xFF000000), orig: Sq.s9i),
       );
 
       expect(
-        const Circle(color: Color(0xFF000000), orig: Square.a1).hashCode,
-        const Circle(color: Color(0xFF000000), orig: Square.a1).hashCode,
+        const Circle(color: Color(0xFF000000), orig: Sq.s9i).hashCode,
+        const Circle(color: Color(0xFF000000), orig: Sq.s9i).hashCode,
       );
 
       expect(
-        const Circle(color: Color(0xFF000000), orig: Square.a1),
-        isNot(const Circle(color: Color(0xFF000000), orig: Square.a1, scale: 0.1)),
+        const Circle(color: Color(0xFF000000), orig: Sq.s9i),
+        isNot(const Circle(color: Color(0xFF000000), orig: Sq.s9i, scale: 0.1)),
       );
 
       expect(
         const PieceShape(
-          orig: Square.a1,
-          piece: Piece.whiteKnight,
-          pieceAssets: PieceSet.horseyAssets,
+          orig: Sq.s9i,
+          piece: senteKnight,
+          pieceAssets: kDefaultPieceAssets,
           opacity: 0.1,
           color: Color(0xFF000000),
         ),
         const PieceShape(
-          orig: Square.a1,
-          piece: Piece.whiteKnight,
-          pieceAssets: PieceSet.horseyAssets,
+          orig: Sq.s9i,
+          piece: senteKnight,
+          pieceAssets: kDefaultPieceAssets,
           opacity: 0.1,
           color: Color(0xFF000000),
         ),
@@ -64,16 +60,16 @@ void main() {
 
       expect(
         const PieceShape(
-          orig: Square.a1,
-          piece: Piece.whiteKnight,
-          pieceAssets: PieceSet.horseyAssets,
+          orig: Sq.s9i,
+          piece: senteKnight,
+          pieceAssets: kDefaultPieceAssets,
           opacity: 0.1,
           color: Color(0xFF000000),
         ).hashCode,
         const PieceShape(
-          orig: Square.a1,
-          piece: Piece.whiteKnight,
-          pieceAssets: PieceSet.horseyAssets,
+          orig: Sq.s9i,
+          piece: senteKnight,
+          pieceAssets: kDefaultPieceAssets,
           opacity: 0.1,
           color: Color(0xFF000000),
         ).hashCode,
@@ -81,16 +77,16 @@ void main() {
 
       expect(
         const PieceShape(
-          orig: Square.a1,
-          piece: Piece.whiteKnight,
-          pieceAssets: PieceSet.horseyAssets,
+          orig: Sq.s9i,
+          piece: senteKnight,
+          pieceAssets: kDefaultPieceAssets,
           color: Color(0xFF000000),
         ),
         isNot(
           const PieceShape(
-            orig: Square.a1,
-            piece: Piece.whiteKnight,
-            pieceAssets: PieceSet.horseyAssets,
+            orig: Sq.s9i,
+            piece: senteKnight,
+            pieceAssets: kDefaultPieceAssets,
             color: Color(0xFF000000),
             scale: 0.123,
           ),
@@ -99,55 +95,55 @@ void main() {
     });
 
     test('Circle.newDest', () {
-      const circle = Circle(color: Color(0xFF000000), orig: Square.a1);
+      const circle = Circle(color: Color(0xFF000000), orig: Sq.s9i);
 
       expect(
-        circle.newDest(Square.a2),
-        const Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a2),
+        circle.newDest(Sq.s9h),
+        const Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9h),
       );
 
-      expect(circle.newDest(Square.a1), const Circle(color: Color(0xFF000000), orig: Square.a1));
+      expect(circle.newDest(Sq.s9i), const Circle(color: Color(0xFF000000), orig: Sq.s9i));
     });
 
     test('Arrow.newDest', () {
-      const arrow = Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a2);
+      const arrow = Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9h);
 
       expect(
-        arrow.newDest(Square.a3),
-        const Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a3),
+        arrow.newDest(Sq.s9g),
+        const Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9g),
       );
 
-      expect(arrow.newDest(Square.a1), const Circle(color: Color(0xFF000000), orig: Square.a1));
+      expect(arrow.newDest(Sq.s9i), const Circle(color: Color(0xFF000000), orig: Sq.s9i));
     });
 
     test('copyWith', () {
-      const arrow = Arrow(color: Color(0xFF000000), orig: Square.a1, dest: Square.a2);
+      const arrow = Arrow(color: Color(0xFF000000), orig: Sq.s9i, dest: Sq.s9h);
 
       expect(
-        arrow.copyWith(color: const Color(0xFF000001), orig: Square.a3, dest: Square.a4),
-        const Arrow(color: Color(0xFF000001), orig: Square.a3, dest: Square.a4),
+        arrow.copyWith(color: const Color(0xFF000001), orig: Sq.s9g, dest: Sq.s9f),
+        const Arrow(color: Color(0xFF000001), orig: Sq.s9g, dest: Sq.s9f),
       );
 
-      const circle = Circle(color: Color(0xFF000000), orig: Square.a1);
+      const circle = Circle(color: Color(0xFF000000), orig: Sq.s9i);
 
       expect(
-        circle.copyWith(color: const Color(0xFF000001), orig: Square.a2),
-        const Circle(color: Color(0xFF000001), orig: Square.a2),
+        circle.copyWith(color: const Color(0xFF000001), orig: Sq.s9h),
+        const Circle(color: Color(0xFF000001), orig: Sq.s9h),
       );
 
       const pieceShape = PieceShape(
-        orig: Square.a1,
-        piece: Piece.whiteKnight,
-        pieceAssets: PieceSet.horseyAssets,
+        orig: Sq.s9i,
+        piece: senteKnight,
+        pieceAssets: kDefaultPieceAssets,
         color: Color(0xFF000000),
       );
 
       expect(
-        pieceShape.copyWith(orig: Square.a2, opacity: 0.123, color: const Color(0xFF000001)),
+        pieceShape.copyWith(orig: Sq.s9h, opacity: 0.123, color: const Color(0xFF000001)),
         const PieceShape(
-          orig: Square.a2,
-          piece: Piece.whiteKnight,
-          pieceAssets: PieceSet.horseyAssets,
+          orig: Sq.s9h,
+          piece: senteKnight,
+          pieceAssets: kDefaultPieceAssets,
           opacity: 0.123,
           color: Color(0xFF000001),
         ),

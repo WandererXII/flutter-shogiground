@@ -1,5 +1,5 @@
 name: board_example
-description: An example of chessground.
+description: An example of shogiground.
 
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -34,10 +34,12 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.2
-  chessground:
+  shogiground:
     path: ../
-  dartchess: ^0.15.0
-  collection: ^1.19.1
+  dartshogi:
+    git:
+      url: https://github.com/WandererXII/dartshogi.git
+      ref: e5d70098eb38b2320695c8f572ee5c5d1d03d13f
 
   material_ui: any
 dev_dependencies:
@@ -61,6 +63,3 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
-
-  assets:
-    - lib/piece_set/maestro/

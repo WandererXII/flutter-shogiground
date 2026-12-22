@@ -1,12 +1,11 @@
 import 'dart:ui' as ui;
 
-import 'package:chessground/chessground.dart';
-import 'package:dartchess/dartchess.dart';
+import 'package:shogiground/shogiground.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-ChessgroundImages get _cache => ChessgroundImages.instance;
+ShogigroundImages get _cache => ShogigroundImages.instance;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -76,11 +75,7 @@ void main() {
   });
 
   test('loadAll awaits in-flight loads already present in cache', () async {
-    const assets = <PieceKind, AssetImage>{
-      PieceKind.whiteKing: AssetImage('wK.png'),
-      PieceKind.blackKing: AssetImage('bK.png'),
-      PieceKind.whiteQueen: AssetImage('wQ.png'),
-    };
+    const assets = kDefaultPieceAssets;
 
     // Start loading without awaiting — entries are added to _assets immediately
     // but their futures haven't resolved yet.

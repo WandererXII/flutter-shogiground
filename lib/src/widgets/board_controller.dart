@@ -1,19 +1,41 @@
-import 'package:dartchess/dartchess.dart';
+import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/widgets.dart';
 import 'package:meta/meta.dart';
 
 import 'animation.dart';
 import 'board_painter.dart';
-import '../fen.dart';
+import '../sfen.dart';
 import '../models.dart';
 
-/// Controls the board position, game state, and piece animations for a [Chessboard].
+/// Receives the gestures made on a [ShogiHand], implemented by the board of its controller.
+///
+/// The hand only forwards its pointer events. The board owns the whole play gesture, so a piece in
+/// hand is selected, dragged and dropped by the same rules as a piece on the board.
+@internal
+abstract interface class HandGestureDelegate {
+  /// A pointer touched the [piece], or an empty place of the hand if it is `null`.
+  void onHandPointerDown(PointerDownEvent event, Piece? piece);
+
+  /// The pointer moved.
+  void onHandPointerMove(PointerMoveEvent event);
+
+  /// The pointer was released, possibly over the place in hand it had touched ([isOverOrigin]).
+  void onHandPointerUp(PointerUpEvent event, {required bool isOverOrigin});
+
+  /// The pointer was canceled.
+  void onHandPointerCancel(PointerCancelEvent event);
+
+  /// The app selects the piece on the [square], or nothing if it is `null`.
+  void onSelectSquare(Square? square);
+}
+
+/// Controls the board position, game state, and piece animations for a [Shogiboard].
 ///
 /// ## Interactivity
 ///
-/// A controller drives a [Chessboard]. To make the board non-interactive (e.g.
+/// A controller drives a [Shogiboard]. To make the board non-interactive (e.g.
 /// at the end of a game), update it with game data whose `playerSide` is
-/// [PlayerSide.none]. For a fully static board, use [StaticChessboard] instead.
+/// [PlayerSide.none]. For a fully static board, use [StaticShogiboard] instead.
 ///
 /// ## Updating the position
 ///
@@ -27,32 +49,32 @@ import '../models.dart';
 /// The parent is responsible for executing the premove at the right time (after
 /// the opponent moves) and for clearing it with `premove = null` when needed.
 ///
+/// ## Hands
+///
+/// Give the same controller to one or two [ShogiHand]s to let the user drop pieces. The piece
+/// selected in hand is kept here, see [selectedHandPiece].
+///
 /// ## Drawn shapes
 ///
 /// User-drawn shapes are managed internally by the board via gestures.
-/// External shapes are supplied via [Chessboard.shapes].
-///
-/// ## Atomic explosions
-///
-/// Call [triggerExplosion] with the set of squares to animate a one-shot
-/// explosion (used in atomic chess).
+/// External shapes are supplied via [Shogiboard.shapes].
 ///
 /// The controller must be disposed when no longer needed.
-class ChessboardController extends ChangeNotifier {
-  /// Creates a controller for an interactive [Chessboard] driven by [game].
-  ChessboardController({required GameData game}) {
+class ShogiboardController extends ChangeNotifier {
+  /// Creates a controller for an interactive [Shogiboard] driven by [game].
+  ShogiboardController({required GameData game}) {
     _gameNotifier = ValueNotifier(game);
-    _piecesNotifier = ValueNotifier(readFen(game.fen));
+    _piecesNotifier = ValueNotifier(readBoardSfen(game.rule, game.sfen));
     _translatingPiecesNotifier = ValueNotifier({});
     _fadingPiecesNotifier = ValueNotifier({});
     _highlightNotifier = BoardHighlightNotifier();
     _drawnShapesNotifier = ValueNotifier({});
     _pendingPromotionNotifier = ValueNotifier(null);
     _premoveNotifier = ValueNotifier(null);
+    _selectedHandPieceNotifier = ValueNotifier(null);
   }
 
-  Move? _lastDropMove;
-  Set<Square>? _pendingExplosionSquares;
+  MoveOrDrop? _lastDropMove;
 
   late final ValueNotifier<GameData> _gameNotifier;
   late final ValueNotifier<Pieces> _piecesNotifier;
@@ -60,8 +82,11 @@ class ChessboardController extends ChangeNotifier {
   late final ValueNotifier<FadingPieces> _fadingPiecesNotifier;
   late final BoardHighlightNotifier _highlightNotifier;
   late final ValueNotifier<Set<Shape>> _drawnShapesNotifier;
-  late final ValueNotifier<NormalMove?> _pendingPromotionNotifier;
-  late final ValueNotifier<Move?> _premoveNotifier;
+  late final ValueNotifier<MoveOrDrop?> _pendingPromotionNotifier;
+  late final ValueNotifier<MoveOrDrop?> _premoveNotifier;
+  late final ValueNotifier<Piece?> _selectedHandPieceNotifier;
+
+  HandGestureDelegate? _handGestureDelegate;
 
   AnimationController? _animationController;
   CurvedAnimation? _translationAnimation;
@@ -69,23 +94,31 @@ class ChessboardController extends ChangeNotifier {
 
   // --- Public API ---
 
-  String get fen => _gameNotifier.value.fen;
+  Rule get rule => _gameNotifier.value.rule;
+  String get sfen => _gameNotifier.value.sfen;
   GameData get game => _gameNotifier.value;
-  Move? get lastMove => _gameNotifier.value.lastMove;
+  MoveOrDrop? get lastMove => _gameNotifier.value.lastMove;
   bool get interactive => _gameNotifier.value.playerSide != PlayerSide.none;
   Pieces get pieces => _piecesNotifier.value;
 
   /// The currently registered premove, or `null` if none is set.
-  Move? get premove => _premoveNotifier.value;
+  MoveOrDrop? get premove => _premoveNotifier.value;
 
   /// A notifier that fires whenever the premove is set or cleared.
   ///
   /// Useful for parents that need to react to premove changes outside the board
-  /// (e.g. updating pocket highlights, analytics, or haptic feedback).
-  ValueNotifier<Move?> get premoveNotifier => _premoveNotifier;
+  /// (e.g. updating hand highlights, analytics, or haptic feedback).
+  ValueNotifier<MoveOrDrop?> get premoveNotifier => _premoveNotifier;
 
+  /// The piece in hand that the user has selected to drop it, or `null` if there is none.
+  ///
+  /// At most one piece is selected, either in hand or on the board.
+  Piece? get selectedHandPiece => _selectedHandPieceNotifier.value;
+
+  /// The premove, if it is still waiting for the opponent to move.
   @internal
-  Set<Square>? get pendingExplosionSquares => _pendingExplosionSquares;
+  MoveOrDrop? get waitingPremove =>
+      game.playerSide.name == game.sideToMove.opposite.name ? premove : null;
 
   @internal
   Iterable<Shape> get drawnShapes => _drawnShapesNotifier.value;
@@ -105,25 +138,36 @@ class ChessboardController extends ChangeNotifier {
   @internal
   ValueNotifier<Set<Shape>> get drawnShapesNotifier => _drawnShapesNotifier;
   @internal
-  ValueNotifier<NormalMove?> get pendingPromotionNotifier => _pendingPromotionNotifier;
+  ValueNotifier<MoveOrDrop?> get pendingPromotionNotifier => _pendingPromotionNotifier;
+  @internal
+  ValueNotifier<Piece?> get selectedHandPieceNotifier => _selectedHandPieceNotifier;
+
+  /// The board that handles the gestures made on the hands, if one is attached.
+  @internal
+  HandGestureDelegate? get handGestureDelegate => _handGestureDelegate;
 
   @internal
   CurvedAnimation get translationAnimation {
-    assert(_translationAnimation != null, 'ChessboardController is not attached to a board.');
+    assert(_translationAnimation != null, 'ShogiboardController is not attached to a board.');
     return _translationAnimation!;
   }
 
   @internal
   CurvedAnimation get fadeAnimation {
-    assert(_fadeAnimation != null, 'ChessboardController is not attached to a board.');
+    assert(_fadeAnimation != null, 'ShogiboardController is not attached to a board.');
     return _fadeAnimation!;
   }
 
   // --- Lifecycle (called by _BoardState) ---
 
   @internal
-  void attachTo(TickerProvider vsync, Duration animationDuration) {
-    assert(_animationController == null, 'ChessboardController is already attached.');
+  void attachTo(
+    TickerProvider vsync,
+    Duration animationDuration, {
+    HandGestureDelegate? handGestureDelegate,
+  }) {
+    assert(_animationController == null, 'ShogiboardController is already attached.');
+    _handGestureDelegate = handGestureDelegate;
     _animationController = AnimationController(
       animationBehavior: AnimationBehavior.preserve,
       duration: animationDuration,
@@ -166,6 +210,7 @@ class ChessboardController extends ChangeNotifier {
 
   @internal
   void detach() {
+    _handGestureDelegate = null;
     _animationController?.removeStatusListener(_onAnimationStatusChanged);
     _fadeAnimation?.dispose();
     _translationAnimation?.dispose();
@@ -194,27 +239,37 @@ class ChessboardController extends ChangeNotifier {
 
   /// Sets or clears the premove.
   ///
-  /// Assign a non-null [Move] to register a premove, or `null` to clear it.
+  /// Assign a non-null [MoveOrDrop] to register a premove, or `null` to clear it.
   /// The board updates its highlight display immediately.
   ///
   /// The parent is still responsible for executing the premove at the right time
   /// (typically after the opponent moves). Read [premove] or listen to [premoveNotifier]
   /// to know when a premove is pending.
-  set premove(Move? move) {
+  set premove(MoveOrDrop? move) {
     _premoveNotifier.value = move;
   }
 
-  /// The pending promotion move, or `null` when no promotion is in progress.
-  NormalMove? get pendingPromotion => _pendingPromotionNotifier.value;
+  /// The move or drop waiting for the user to choose whether to promote, or `null` if there is
+  /// none.
+  MoveOrDrop? get pendingPromotion => _pendingPromotionNotifier.value;
 
-  /// Sets or clears the pending promotion move.
+  /// Sets or clears the pending promotion.
   ///
   /// Setting a non-null value causes the board to show the promotion selector.
-  /// Typically set when executing a premove that turns out to be a promotion and
-  /// [ChessboardSettings.autoQueenPromotionOnPremove] is disabled.
-  set pendingPromotion(NormalMove? move) {
+  /// Typically set by the board itself, when the user makes a move that can but does not have to
+  /// promote, or drops a piece that can be dropped on either side (in kyotoshogi). The
+  /// [DropMove.role] of a pending drop is the role in hand.
+  set pendingPromotion(MoveOrDrop? move) {
     _pendingPromotionNotifier.value = move;
   }
+
+  /// Selects the piece on the [square] as if the user had touched it, or deselects everything if it
+  /// is `null`.
+  ///
+  /// It can be called from [Shogiboard.onMove] after [updatePosition], for example to let the user
+  /// continue with the second step of a lion. A piece that the user cannot move or premove is not
+  /// selected. This does nothing if the controller is not attached to a board.
+  void selectSquare(Square? square) => _handGestureDelegate?.onSelectSquare(square);
 
   @internal
   void toggleDrawnShape(Shape shape) {
@@ -225,7 +280,7 @@ class ChessboardController extends ChangeNotifier {
 
   /// Removes all user-drawn shapes from the board.
   ///
-  /// This does not affect externally supplied shapes passed via [Chessboard.shapes].
+  /// This does not affect externally supplied shapes passed via [Shogiboard.shapes].
   void clearDrawnShapes() {
     _drawnShapesNotifier.value = {};
   }
@@ -233,25 +288,13 @@ class ChessboardController extends ChangeNotifier {
   /// Records that [move] was just performed via drag and drop.
   ///
   /// Called internally by the board when the user completes a move by dropping a
-  /// piece (a board drag or an external pocket drop). The next [updatePosition]
+  /// piece (a board drag or an external hand drop). The next [updatePosition]
   /// uses this to suppress the redundant translation of the already-dragged
   /// piece, then clears it.
   @internal
   // ignore: use_setters_to_change_properties
-  void recordDropMove(Move move) {
+  void recordDropMove(MoveOrDrop move) {
     _lastDropMove = move;
-  }
-
-  /// Triggers a one-shot explosion animation on the given squares.
-  ///
-  /// Typically used for atomic chess: pass the set of exploded squares (capture
-  /// square + adjacent non-pawn pieces) after a capture. The board fires the
-  /// animation the first time it sees a new, non-null set; calling this method
-  /// with the exact same [Set] reference a second time has no effect. To
-  /// re-trigger with identical squares pass a new [Set] instance.
-  void triggerExplosion(Set<Square> squares) {
-    _pendingExplosionSquares = squares;
-    notifyListeners();
   }
 
   /// Updates the board to [game].
@@ -267,30 +310,47 @@ class ChessboardController extends ChangeNotifier {
   /// If the triggering move was performed via drag and drop (recorded by the
   /// board through [recordDropMove]), the animation engine automatically
   /// suppresses the redundant translation of the dragged piece.
+  ///
+  /// Switching to another [GameData.rule] is never animated. It also clears the premove, the
+  /// pending promotion and the drawn shapes, whose squares may not exist on the new board.
   void updatePosition(GameData game, {bool animate = true, bool resetPremove = false}) {
-    if (!animate) {
+    final isRuleChange = game.rule != rule;
+    if (isRuleChange) {
+      _pendingPromotionNotifier.value = null;
+      clearDrawnShapes();
+    }
+    if (!animate || isRuleChange) {
       _animationController?.stop();
       _translatingPiecesNotifier.value = {};
       _fadingPiecesNotifier.value = {};
       _lastDropMove = null;
-      _piecesNotifier.value = readFen(game.fen);
+      _piecesNotifier.value = readBoardSfen(game.rule, game.sfen);
       _gameNotifier.value = game;
-      if (resetPremove) _premoveNotifier.value = null;
+      if (resetPremove || isRuleChange) _premoveNotifier.value = null;
       notifyListeners();
       return;
     }
 
-    if (game.fen != fen) {
+    if (game.sfen != sfen) {
       final lastDrop = _lastDropMove;
       _lastDropMove = null;
       final oldPieces = _piecesNotifier.value;
       _translatingPiecesNotifier.value = {};
       _fadingPiecesNotifier.value = {};
 
-      final newPieces = readFen(game.fen);
+      final newPieces = readBoardSfen(game.rule, game.sfen);
 
       if ((_animationController?.duration ?? Duration.zero) > Duration.zero) {
-        final (tp, fp) = preparePieceAnimations(oldPieces, newPieces, lastDrop: lastDrop);
+        final (tp, fp) = preparePieceAnimations(
+          oldPieces,
+          newPieces,
+          rule: game.rule,
+          lastDrop: lastDrop,
+          droppedOn: switch (game.lastMove) {
+            DropMove(:final to) => to,
+            _ => null,
+          },
+        );
         _translatingPiecesNotifier.value = tp;
         _fadingPiecesNotifier.value = fp;
       }
@@ -321,6 +381,7 @@ class ChessboardController extends ChangeNotifier {
     _drawnShapesNotifier.dispose();
     _pendingPromotionNotifier.dispose();
     _premoveNotifier.dispose();
+    _selectedHandPieceNotifier.dispose();
     super.dispose();
   }
 }

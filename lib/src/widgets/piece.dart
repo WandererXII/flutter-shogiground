@@ -1,9 +1,9 @@
-import 'package:dartchess/dartchess.dart' show Piece;
+import 'package:dartshogi/dartshogi.dart' show Piece;
 import 'package:flutter/widgets.dart';
-import '../models.dart';
 import '../images.dart';
+import '../piece_set.dart';
 
-/// Widget that displays a chess piece.
+/// Widget that displays a shogi piece.
 class PieceWidget extends StatelessWidget {
   const PieceWidget({
     super.key,
@@ -12,14 +12,14 @@ class PieceWidget extends StatelessWidget {
     required this.pieceAssets,
     this.opacity,
     this.blindfoldMode = false,
-    this.upsideDown = false,
+    this.facingUp = true,
   });
 
-  /// Specifies the role and color of the piece.
+  /// Specifies the role and side of the piece.
   final Piece piece;
 
   /// Size of the board square the piece will occupy.
-  final double size;
+  final Size size;
 
   /// Piece set assets.
   final PieceAssets pieceAssets;
@@ -27,36 +27,35 @@ class PieceWidget extends StatelessWidget {
   /// Pieces are hidden in blindfold mode.
   final bool blindfoldMode;
 
-  /// If `true` the piece is displayed fliped on Y axis.
-  final bool upsideDown;
+  /// Whether the piece points to the top of the screen, like the pieces of the user.
+  final bool facingUp;
 
   /// This value is used to animate the opacity of the piece.
   final Animation<double>? opacity;
 
   /// [AssetImage] provider for the piece.
-  AssetImage get imageProvider => pieceAssets[piece.kind]!;
+  AssetImage get imageProvider => pieceAssets.assetFor(piece, facingUp: facingUp);
 
   @override
   Widget build(BuildContext context) {
     if (blindfoldMode) {
-      return SizedBox(width: size, height: size);
+      return SizedBox.fromSize(size: size);
     }
 
-    final cachedImage = ChessgroundImages.instance.get(imageProvider);
+    final cachedImage = ShogigroundImages.instance.get(imageProvider);
     if (cachedImage == null) {
       // Transparent but opaque to hit tests, so Draggable children remain
       // interactive while the image loads.
-      return SizedBox.square(dimension: size, child: const ColoredBox(color: Color(0x00000000)));
+      return SizedBox.fromSize(size: size, child: const ColoredBox(color: Color(0x00000000)));
     }
 
-    final image = RawImage(
+    return RawImage(
       image: cachedImage,
       debugImageLabel: 'PieceWidgetCache(${imageProvider.assetName})',
-      width: size,
-      height: size,
+      width: size.width,
+      height: size.height,
+      fit: BoxFit.contain,
       opacity: opacity,
     );
-
-    return upsideDown ? Transform.flip(flipY: true, child: image) : image;
   }
 }

@@ -14,9 +14,12 @@ class SquareHighlight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (details.image != null) {
-      return Container(
-        decoration: BoxDecoration(image: DecorationImage(image: details.image!, fit: BoxFit.cover)),
-        color: details.solidColor,
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: details.solidColor,
+          image: DecorationImage(image: details.image!, fit: BoxFit.cover),
+        ),
+        child: const SizedBox.expand(),
       );
     }
     return Container(color: details.solidColor);
@@ -25,22 +28,23 @@ class SquareHighlight extends StatelessWidget {
 
 /// A widget that displays a check highlight.
 ///
-/// Check highlights are used to indicate that a king is in check.
+/// Check highlights are used to indicate that a royal piece is in check.
 class CheckHighlight extends StatelessWidget {
   const CheckHighlight({super.key, required this.size});
 
-  final double size;
+  /// Size of the board square.
+  final Size size;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
+    return SizedBox.fromSize(
+      size: size,
       child: ClipRect(
         child: ImageFiltered(
           imageFilter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
           child: Container(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(size),
+              borderRadius: BorderRadius.circular(size.longestSide),
               gradient: const RadialGradient(
                 radius: 0.6,
                 colors: [
@@ -71,18 +75,23 @@ class ValidMoveHighlight extends StatelessWidget {
   });
 
   final Color color;
-  final double size;
+
+  /// Size of the board square.
+  final Size size;
   final bool occupied;
 
   @override
   Widget build(BuildContext context) {
     return occupied
         ? OccupiedValidMoveHighlight(color: color, size: size)
-        : SizedBox.square(
-          dimension: size,
-          child: Padding(
-            padding: EdgeInsets.all(size / 3),
-            child: Container(decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        : SizedBox.fromSize(
+          size: size,
+          child: Center(
+            child: Container(
+              width: size.shortestSide / 3,
+              height: size.shortestSide / 3,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
           ),
         );
   }
@@ -96,12 +105,14 @@ class OccupiedValidMoveHighlight extends StatelessWidget {
   const OccupiedValidMoveHighlight({super.key, required this.color, required this.size});
 
   final Color color;
-  final double size;
+
+  /// Size of the board square.
+  final Size size;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
+    return SizedBox.fromSize(
+      size: size,
       child: CustomPaint(painter: _OccupiedMoveDestPainter(color)),
     );
   }
@@ -114,19 +125,16 @@ class _OccupiedMoveDestPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final squareSize = size.shortestSide;
     final paint =
         Paint()
           ..color = color
-          ..strokeWidth = size.width / 5
+          ..strokeWidth = squareSize / 5
           ..style = PaintingStyle.stroke;
 
     canvas.clipRect(Rect.fromLTWH(0, 0, size.width, size.height));
 
-    canvas.drawCircle(
-      Offset(size.width / 2, size.height / 2),
-      size.width - (size.width / 3),
-      paint,
-    );
+    canvas.drawCircle(size.center(Offset.zero), squareSize - (squareSize / 3), paint);
   }
 
   @override

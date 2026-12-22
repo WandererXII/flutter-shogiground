@@ -34,3 +34,6 @@ build/
 # Swift Package Manager
 .build/
 .swiftpm/
+
+# Local dependency overrides
+pubspec_overrides.yaml

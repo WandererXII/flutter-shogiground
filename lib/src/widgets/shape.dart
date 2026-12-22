@@ -1,21 +1,23 @@
 import 'dart:math' as math;
-import 'package:chessground/src/widgets/geometry.dart';
-import 'package:dartchess/dartchess.dart';
+import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/widgets.dart';
 
+import '../board_settings.dart';
 import '../models.dart';
+import 'geometry.dart';
 import 'board.dart';
 import 'positioned_square.dart';
 
-/// A Widget that displays a shape overlay on the [Chessboard].
+/// A Widget that displays a shape overlay on the [Shogiboard].
 ///
 /// Typically used to display arrows, circles, and piece masks on the board.
-class BoardShapeWidget extends StatelessWidget with ChessboardGeometry {
+class BoardShapeWidget extends StatelessWidget {
   const BoardShapeWidget({
     super.key,
     required this.shape,
-    required this.size,
-    required this.orientation,
+    required this.geometry,
+    this.pieceOrientationBehavior = PieceOrientationBehavior.opponentUpsideDown,
+    this.sideToMove,
   });
 
   /// The shape to display on the board.
@@ -23,33 +25,41 @@ class BoardShapeWidget extends StatelessWidget with ChessboardGeometry {
   /// Currently supported shapes are [Arrow], [Circle], [PieceShape] and [CustomShape].
   final Shape shape;
 
-  @override
-  final double size;
+  /// The geometry of the board.
+  final ShogiboardGeometry geometry;
 
-  @override
-  final Side orientation;
+  /// How the piece of a [PieceShape] is oriented relative to the board.
+  final PieceOrientationBehavior pieceOrientationBehavior;
+
+  /// The side to move, if [pieceOrientationBehavior] depends on it.
+  final Side? sideToMove;
 
   @override
   Widget build(BuildContext context) {
     switch (shape) {
       case Arrow(:final color, :final orig, :final dest, :final scale):
-        return SizedBox.square(
-          dimension: size,
+        return SizedBox.fromSize(
+          size: geometry.size,
           child: CustomPaint(
             painter: _ArrowPainter(
               color,
-              orientation,
-              squareOffset(orig),
-              squareOffset(dest),
+              geometry.squareRect(orig).center,
+              geometry.squareRect(dest).center,
+              geometry.squareSize.shortestSide,
               scale,
             ),
           ),
         );
       case Circle(:final color, :final orig, :final scale):
-        return SizedBox.square(
-          dimension: size,
+        return SizedBox.fromSize(
+          size: geometry.size,
           child: CustomPaint(
-            painter: _CirclePainter(color, orientation, squareOffset(orig), scale),
+            painter: _CirclePainter(
+              color,
+              geometry.squareRect(orig).center,
+              geometry.squareSize.shortestSide,
+              scale,
+            ),
           ),
         );
       case PieceShape(
@@ -61,10 +71,16 @@ class BoardShapeWidget extends StatelessWidget with ChessboardGeometry {
         :final scale,
       ):
         {
-          final asset = pieceAssets[piece.kind]!;
+          final asset = pieceAssets.assetFor(
+            piece,
+            facingUp: pieceOrientationBehavior.isFacingUp(
+              piece.side,
+              orientation: geometry.orientation,
+              sideToMove: sideToMove,
+            ),
+          );
           return PositionedSquare(
-            size: size,
-            orientation: orientation,
+            geometry: geometry,
             square: orig,
             child: Image.asset(
               asset.assetName,
@@ -72,18 +88,19 @@ class BoardShapeWidget extends StatelessWidget with ChessboardGeometry {
               package: asset.package,
               color: color,
               opacity: AlwaysStoppedAnimation(opacity),
-              width: scale * squareSize,
-              height: scale * squareSize,
+              width: scale * geometry.squareWidth,
+              height: scale * geometry.squareHeight,
             ),
           );
         }
       case CustomShape(:final orig, :final child, :final scale):
         return PositionedSquare(
-          size: size,
-          orientation: orientation,
+          geometry: geometry,
           square: orig,
           child: IgnorePointer(
-            child: Center(child: SizedBox.square(dimension: scale * squareSize, child: child)),
+            child: Center(
+              child: SizedBox.fromSize(size: geometry.squareSize * scale, child: child),
+            ),
           ),
         );
     }
@@ -91,17 +108,16 @@ class BoardShapeWidget extends StatelessWidget with ChessboardGeometry {
 }
 
 class _ArrowPainter extends CustomPainter {
-  _ArrowPainter(this.color, this.orientation, this.fromOffset, this.toOffset, this.scale);
+  _ArrowPainter(this.color, this.origCenter, this.destCenter, this.squareSize, this.scale);
 
   final Color color;
-  final Side orientation;
-  final Offset fromOffset;
-  final Offset toOffset;
+  final Offset origCenter;
+  final Offset destCenter;
+  final double squareSize;
   final double scale;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final squareSize = size.width / 8;
     final lineWidth = scale * squareSize / 4;
     final paint =
         Paint()
@@ -109,16 +125,15 @@ class _ArrowPainter extends CustomPainter {
           ..color = color
           ..style = PaintingStyle.stroke;
 
-    final shift = Offset(squareSize / 2, squareSize / 2);
     final margin = squareSize / 3;
 
-    final angle = math.atan2(toOffset.dy - fromOffset.dy, toOffset.dx - fromOffset.dx);
+    final angle = (destCenter - origCenter).direction;
     final fromMarginOffset = Offset(margin * math.cos(angle), margin * math.sin(angle));
     final arrowSize = scale * squareSize * 0.48;
     const arrowAngle = math.pi / 5;
 
-    final from = fromOffset + shift + fromMarginOffset;
-    final to = toOffset + shift;
+    final from = origCenter + fromMarginOffset;
+    final to = destCenter;
 
     final path = Path();
     path.moveTo(
@@ -147,23 +162,22 @@ class _ArrowPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ArrowPainter oldDelegate) {
     return color != oldDelegate.color ||
-        orientation != oldDelegate.orientation ||
-        fromOffset != oldDelegate.fromOffset ||
-        toOffset != oldDelegate.toOffset ||
+        origCenter != oldDelegate.origCenter ||
+        destCenter != oldDelegate.destCenter ||
+        squareSize != oldDelegate.squareSize ||
         scale != oldDelegate.scale;
   }
 }
 
 class _CirclePainter extends CustomPainter {
-  _CirclePainter(this.color, this.orientation, this.circleOffset, this.scale);
+  _CirclePainter(this.color, this.center, this.squareSize, this.scale);
   final Color color;
-  final Side orientation;
-  final Offset circleOffset;
+  final Offset center;
+  final double squareSize;
   final double scale;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final squareSize = size.width / 8;
     final lineWidth = scale * squareSize / 16;
     final paint =
         Paint()
@@ -172,20 +186,15 @@ class _CirclePainter extends CustomPainter {
           ..style = PaintingStyle.stroke;
 
     final circle =
-        Path()..addOval(
-          Rect.fromCircle(
-            center: circleOffset + Offset(squareSize / 2, squareSize / 2),
-            radius: squareSize / 2 - lineWidth / 2,
-          ),
-        );
+        Path()..addOval(Rect.fromCircle(center: center, radius: squareSize / 2 - lineWidth / 2));
     canvas.drawPath(circle, paint);
   }
 
   @override
   bool shouldRepaint(_CirclePainter oldDelegate) {
     return color != oldDelegate.color ||
-        circleOffset != oldDelegate.circleOffset ||
-        orientation != oldDelegate.orientation ||
+        center != oldDelegate.center ||
+        squareSize != oldDelegate.squareSize ||
         scale != oldDelegate.scale;
   }
 }

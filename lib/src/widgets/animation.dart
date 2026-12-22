@@ -1,10 +1,11 @@
-import 'package:dartchess/dartchess.dart';
+import 'package:dartshogi/dartshogi.dart';
 import '../models.dart';
 
 /// A Map of the pieces that are being translated on the board.
 ///
 /// The keys are the squares the pieces are moving to, and the values are the pieces and the squares they are moving from.
-typedef TranslatingPieces = Map<Square, ({Piece piece, Square from})>;
+/// The origin is `null` for a piece that was dropped from the hand.
+typedef TranslatingPieces = Map<Square, ({Piece piece, Square? from})>;
 
 /// A Map of the pieces that are being faded out on the board.
 ///
@@ -12,17 +13,25 @@ typedef TranslatingPieces = Map<Square, ({Piece piece, Square from})>;
 typedef FadingPieces = Map<Square, Piece>;
 
 /// Returns the pieces that need to be animated by comparing the old and new positions.
+///
+/// A piece that promotes or unpromotes while moving, according to the [rule], is translated in its
+/// new form.
+///
+/// The new piece on [droppedOn] comes from the hand, so it is never matched with a piece that has
+/// left the board. Use [lastDrop] instead if the piece was dragged to its square, to not animate it.
 (TranslatingPieces, FadingPieces) preparePieceAnimations(
   Pieces oldPosition,
   Pieces newPosition, {
-  Move? lastDrop,
+  Rule rule = Rule.shogi,
+  MoveOrDrop? lastDrop,
+  Square? droppedOn,
 }) {
-  final Map<Square, ({Piece piece, Square from})> translatingPieces = {};
+  final TranslatingPieces translatingPieces = {};
   final Map<Square, Piece> fadingPieces = {};
   final List<(Piece, Square)> newOnSquare = [];
   final List<(Piece, Square)> missingOnSquare = [];
   final Set<Square> animatedOrigins = {};
-  for (final s in Square.values) {
+  for (final s in {...oldPosition.keys, ...newPosition.keys}) {
     if ((lastDrop is NormalMove && s == lastDrop.from) || s == lastDrop?.to) {
       continue;
     }
@@ -42,10 +51,16 @@ typedef FadingPieces = Map<Square, Piece>;
     }
   }
   for (final (newPiece, newPieceSquare) in newOnSquare) {
+    if (newPieceSquare == droppedOn) {
+      translatingPieces[newPieceSquare] = (piece: newPiece, from: null);
+      continue;
+    }
     // find the closest square that the piece was on before
     final fromSquare = _closestSquare(
       newPieceSquare,
-      missingOnSquare.where((m) => m.$1 == newPiece).map((e) => e.$2),
+      missingOnSquare
+          .where((m) => !animatedOrigins.contains(m.$2) && _isSamePiece(rule, m.$1, newPiece))
+          .map((m) => m.$2),
     );
     if (fromSquare != null) {
       translatingPieces[newPieceSquare] = (piece: newPiece, from: fromSquare);
@@ -60,6 +75,13 @@ typedef FadingPieces = Map<Square, Piece>;
 
   return (translatingPieces, fadingPieces);
 }
+
+/// Whether both pieces are the same one, possibly after a promotion.
+///
+/// Unpromoting happens in history navigation, and at each move in kyotoshogi.
+bool _isSamePiece(Rule rule, Piece a, Piece b) =>
+    a.side == b.side &&
+    (a.role == b.role || promote(rule, a.role) == b.role || promote(rule, b.role) == a.role);
 
 /// Returns the closest square to the target square from a list of squares.
 Square? _closestSquare(Square square, Iterable<Square> squares) {
