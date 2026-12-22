@@ -995,6 +995,211 @@ void main() {
     });
   });
 
+  group('Position changes under the selected piece', () {
+    // The rook of the user is on 5g, unless something else took its place.
+    String sfen(String rank7, {String turn = 'b'}) => '8k/9/9/9/9/9/$rank7/8P/K8 $turn - 1';
+
+    GameData gameOf(String sfen, {PlayerSide playerSide = PlayerSide.sente}) => GameData(
+      sfen: sfen,
+      playerSide: playerSide,
+      sideToMove: turnOf(sfen),
+      validMoves: validMovesOf(parseSfen(Rule.shogi, sfen).getOrThrow()),
+    );
+
+    /// Shows a board that adds the moves of the user to [moves], without playing them.
+    Future<ShogiboardController> pumpBoard(
+      WidgetTester tester,
+      GameData game,
+      List<MoveOrDrop> moves, {
+      ShogiboardSettings settings = const ShogiboardSettings(),
+    }) async {
+      final controller = ShogiboardController(game: game);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Align(
+            alignment: Alignment.topLeft,
+            child: Shogiboard(
+              controller: controller,
+              width: boardSize,
+              orientation: Side.sente,
+              settings: settings,
+              onMove: (move, {viaDragAndDrop}) => moves.add(move),
+            ),
+          ),
+        ),
+      );
+      return controller;
+    }
+
+    Future<TestGesture> startDrag(WidgetTester tester, Square from, Square over) async {
+      final gesture = await tester.startGesture(squareOffset(tester, from));
+      await gesture.moveTo(squareOffset(tester, over));
+      await tester.pump();
+      expect(_dragSquareTargetPainter(tester), isNotNull);
+      return gesture;
+    }
+
+    testWidgets('a selected piece that is gone is deselected', (tester) async {
+      final controller = await pumpBoard(tester, gameOf(sfen('4R4')), []);
+      await tester.tapAt(squareOffset(tester, Sq.s5g));
+      expect(_isSelectedHighlight(tester, Sq.s5g), isTrue);
+
+      controller.updatePosition(gameOf(sfen('9')));
+      await tester.pumpAndSettle();
+      expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
+      expect(_moveDestHighlightCount(tester), 0);
+    });
+
+    testWidgets('a square selected by the app is deselected when its piece is gone', (
+      tester,
+    ) async {
+      final controller = await pumpBoard(tester, gameOf(sfen('4R4')), []);
+      controller.selectSquare(Sq.s5g);
+      expect(_isSelectedHighlight(tester, Sq.s5g), isTrue);
+
+      controller.updatePosition(gameOf(sfen('9')));
+      await tester.pumpAndSettle();
+      expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
+    });
+
+    testWidgets('the drag ends when the piece is captured', (tester) async {
+      final asset = const ShogiboardSettings().pieceAssets.assetFor(goteRook, facingUp: false);
+      ShogigroundImages.instance.add(asset, await createSolidImage());
+      addTearDown(() => ShogigroundImages.instance.evict(asset));
+
+      final moves = <MoveOrDrop>[];
+      final controller = await pumpBoard(tester, gameOf(sfen('4R4', turn: 'w')), moves);
+      final gesture = await startDrag(tester, Sq.s5g, Sq.s5e);
+
+      controller.updatePosition(gameOf(sfen('4r4')));
+      await tester.pumpAndSettle();
+      expect(_dragSquareTargetPainter(tester), isNull);
+      expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
+      final painter = _piecesPainter(tester);
+      expect(
+        (Canvas canvas) => painter.paint(canvas, painter.geometry.size),
+        paints..something(
+          (method, arguments) =>
+              method == #drawImageRect && arguments[2] == painter.geometry.squareRect(Sq.s5g),
+        ),
+      );
+
+      // the finger is still down, but it does not drag anything anymore
+      await gesture.moveTo(squareOffset(tester, Sq.s5d));
+      await tester.pump();
+      expect(_dragSquareTargetPainter(tester), isNull);
+      await gesture.up();
+      await tester.pump();
+      expect(moves, isEmpty);
+      expect(controller.premove, isNull);
+
+      // the next gesture works
+      await tester.dragFrom(squareOffset(tester, Sq.s1h), const Offset(0, -squareHeight));
+      await tester.pump();
+      expect(moves, [const NormalMove(from: Sq.s1h, to: Sq.s1g)]);
+    });
+
+    testWidgets('the drag ends when another own piece takes the place', (tester) async {
+      final moves = <MoveOrDrop>[];
+      final controller = await pumpBoard(tester, gameOf(sfen('4R4')), moves);
+      final gesture = await startDrag(tester, Sq.s5g, Sq.s5f);
+
+      controller.updatePosition(gameOf(sfen('4G4')));
+      await tester.pumpAndSettle();
+      expect(_dragSquareTargetPainter(tester), isNull);
+      expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
+
+      // the gold could make this move
+      await gesture.up();
+      await tester.pump();
+      expect(moves, isEmpty);
+
+      await makeMove(tester, Sq.s5g, Sq.s5f);
+      expect(moves, [const NormalMove(from: Sq.s5g, to: Sq.s5f)]);
+    });
+
+    testWidgets('a piece is deselected when its side can no longer play', (tester) async {
+      final controller = await pumpBoard(
+        tester,
+        gameOf(sfen('4R4'), playerSide: PlayerSide.both),
+        [],
+      );
+      final undone = gameOf(sfen('4R4', turn: 'w'), playerSide: PlayerSide.both);
+      await tester.tapAt(squareOffset(tester, Sq.s5g));
+      expect(_isSelectedHighlight(tester, Sq.s5g), isTrue);
+      controller.updatePosition(undone);
+      await tester.pumpAndSettle();
+      expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
+
+      controller.updatePosition(gameOf(sfen('4R4'), playerSide: PlayerSide.both));
+      final gesture = await startDrag(tester, Sq.s5g, Sq.s5e);
+      controller.updatePosition(undone);
+      await tester.pumpAndSettle();
+      expect(_dragSquareTargetPainter(tester), isNull);
+      expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
+      await gesture.up();
+    });
+
+    testWidgets('a move on release is canceled when the piece is gone', (tester) async {
+      final moves = <MoveOrDrop>[];
+      final controller = await pumpBoard(
+        tester,
+        gameOf(sfen('4R4')),
+        moves,
+        settings: const ShogiboardSettings(moveOnRelease: true),
+      );
+      await tester.tapAt(squareOffset(tester, Sq.s5g));
+      final gesture = await tester.startGesture(squareOffset(tester, Sq.s5f));
+      await tester.pump();
+      expect(_dragSquareTargetPainter(tester), isNotNull);
+
+      controller.updatePosition(gameOf(sfen('4G4')));
+      await tester.pumpAndSettle();
+      expect(_dragSquareTargetPainter(tester), isNull);
+      await gesture.up();
+      await tester.pump();
+      expect(moves, isEmpty);
+      expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
+    });
+
+    testWidgets('a pending premove is kept until the release when the held piece is captured', (
+      tester,
+    ) async {
+      const premove = NormalMove(from: Sq.s1h, to: Sq.s1g);
+      final controller = await pumpBoard(tester, gameOf(sfen('4R4', turn: 'w')), []);
+      controller.premove = premove;
+      final gesture = await startDrag(tester, Sq.s5g, Sq.s5e);
+
+      controller.updatePosition(gameOf(sfen('4r4')));
+      await tester.pumpAndSettle();
+      expect(_dragSquareTargetPainter(tester), isNull);
+      expect(controller.premove, premove);
+
+      await gesture.up();
+      expect(controller.premove, isNull);
+    });
+
+    testWidgets('a piece can be held through the move of the opponent', (tester) async {
+      final moves = <MoveOrDrop>[];
+      final controller = await pumpBoard(tester, gameOf(sfen('4R4', turn: 'w')), moves);
+      final gesture = await startDrag(tester, Sq.s5g, Sq.s5e);
+
+      final next = gameOf('9/8k/9/9/9/9/4R4/8P/K8 b - 1');
+      controller.updatePosition(next);
+      // the same position again changes nothing
+      controller.updatePosition(next);
+      await tester.pumpAndSettle();
+      expect(_dragSquareTargetPainter(tester), isNotNull);
+      expect(_isSelectedHighlight(tester, Sq.s5g), isTrue);
+
+      await gesture.up();
+      await tester.pump();
+      expect(moves, [const NormalMove(from: Sq.s5g, to: Sq.s5e)]);
+      expect(controller.premove, isNull);
+    });
+  });
+
   testWidgets('onTouchedSquare callback', (WidgetTester tester) async {
     final controller = StreamController<GameEvent>.broadcast();
 

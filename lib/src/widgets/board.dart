@@ -175,6 +175,9 @@ class _BoardState extends State<Shogiboard>
   /// Always `null` if a piece in hand is selected, and the other way around.
   Square? selected;
 
+  /// The piece that was on the [selected] square when it was selected.
+  Piece? _selectedPiece;
+
   /// Currently selected piece in hand.
   Piece? get _selectedHandPiece => _controller.selectedHandPiece;
 
@@ -539,6 +542,7 @@ class _BoardState extends State<Shogiboard>
       _releaseMoveTarget = null;
       _draggedPieceSquareNotifier.value = null;
       selected = null;
+      _selectedPiece = null;
       _premoveDests = null;
       _controller.selectedHandPieceNotifier.value = null;
       _cancelPendingPromotion();
@@ -551,11 +555,15 @@ class _BoardState extends State<Shogiboard>
     // A promotion can be pending for a premove that turns out to be impossible.
     final pending = _controller.pendingPromotion;
     if (pending != null && !_isStillPossible(pending)) _cancelPendingPromotion();
-    // The selected piece in hand can be gone, for example after a jump in the history.
+    // The selected piece can be gone, for example after a capture or a jump in the history. The
+    // pointer still owns the gesture, so that its release cancels the pending premove as usual.
     final handPiece = _selectedHandPiece;
-    if (handPiece != null && !_isSelectableInHand(handPiece)) {
+    if ((handPiece != null && !_isSelectableInHand(handPiece)) ||
+        (selected != null && !_isSelectionValid())) {
       _onDragEnd();
       _endReleaseMoveTarget();
+      _draggedPieceSquareNotifier.value = null;
+      _shouldDeselectOnTapUp = false;
       _setSelection(null);
     }
     _syncHighlightNotifier();
@@ -637,6 +645,7 @@ class _BoardState extends State<Shogiboard>
   /// This always deselects the piece in hand.
   void _setSelection(Square? newSelected, {Set<Square>? newPremoveDests}) {
     selected = newSelected;
+    _selectedPiece = pieces[newSelected];
     _premoveDests = newPremoveDests;
     _controller.selectedHandPieceNotifier.value = null;
     _syncHighlightNotifier();
@@ -645,6 +654,7 @@ class _BoardState extends State<Shogiboard>
   /// Selects a piece in hand, which deselects the current square.
   void _setHandSelection(Piece piece) {
     selected = null;
+    _selectedPiece = null;
     _premoveDests = null;
     _controller.selectedHandPieceNotifier.value = piece;
     _syncHighlightNotifier();
@@ -1156,6 +1166,11 @@ class _BoardState extends State<Shogiboard>
   bool _isSelectableInHand(Piece piece) =>
       (_isMovable(piece) || _isPremovable(piece)) &&
       readHandsSfen(_controller.rule, _controller.sfen).side(piece.side).countOf(piece.role) > 0;
+
+  bool _isSelectionValid() {
+    final piece = pieces[selected];
+    return piece == _selectedPiece && (_isMovable(piece) || _isPremovable(piece));
+  }
 
   /// Whether the piece is movable by the current side to move.
   bool _isMovable(Piece? piece) {
