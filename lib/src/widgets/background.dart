@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/widgets.dart';
 
@@ -125,8 +127,9 @@ class BoardGridPainter extends CustomPainter {
         geometry;
 
     // The outer lines are moved inside of the board, not to be cut in half.
+    // The board can be narrower than a line.
     double inside(double position, double max) =>
-        position.clamp(lineWidth / 2, max - lineWidth / 2);
+        position.clamp(lineWidth / 2, math.max(lineWidth / 2, max - lineWidth / 2));
 
     void drawLine(Offset from, Offset to) {
       if (!colorScheme.dashedGrid) {
@@ -135,6 +138,7 @@ class BoardGridPainter extends CustomPainter {
       }
       final dash = lineWidth * 3;
       final length = (to - from).distance;
+      if (length == 0) return;
       final direction = (to - from) / length;
       for (double start = 0; start < length; start += dash * 2) {
         final end = (start + dash).clamp(0.0, length);

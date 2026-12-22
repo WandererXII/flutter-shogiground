@@ -355,6 +355,44 @@ void main() {
       expect(events, ['drop null 5e']);
     });
 
+    testWidgets('a board narrower than a grid line can be painted', (tester) async {
+      for (final rule in Rule.values) {
+        for (final colorScheme in [
+          ShogiboardColorScheme.natural,
+          ShogiboardColorScheme.blue,
+          const ShogiboardColorScheme(
+            board: Color(0xFFFFFFFF),
+            grid: Color(0xFF000000),
+            dashedGrid: true,
+            lastMove: HighlightDetails(solidColor: Color(0xFF000000)),
+            selected: HighlightDetails(solidColor: Color(0xFF000000)),
+            validMoves: Color(0xFF000000),
+            validPremoves: Color(0xFF000000),
+          ),
+        ]) {
+          for (final width in [0.0, 0.5]) {
+            await tester.pumpWidget(
+              MaterialApp(
+                home: Center(
+                  child: ShogiboardEditor(
+                    width: width,
+                    rule: rule,
+                    orientation: Side.sente,
+                    pieces: readBoardSfen(rule, initialSfen(rule)),
+                    settings: ShogiboardSettings(
+                      colorScheme: colorScheme,
+                      pieceAssets: pieceSetsFor(rule).first.assets,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            expect(tester.takeException(), isNull, reason: '${rule.name} $width');
+          }
+        }
+      }
+    });
+
     testWidgets('works with the board of every variant', (tester) async {
       for (final rule in Rule.values) {
         final size = dimensions(rule);

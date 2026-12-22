@@ -1,3 +1,5 @@
+import 'dart:ui' show PictureRecorder;
+
 import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,6 +56,32 @@ void main() {
         expect(p, paintsExactlyCountTimes(#drawCircle, 0));
       });
     }
+
+    test('paints a board of any width, also narrower than a line', () {
+      const dashed = ShogiboardColorScheme(
+        board: Color(0xFFFFFFFF),
+        grid: Color(0xFF000000),
+        dashedGrid: true,
+        lastMove: HighlightDetails(solidColor: Color(0xFF000000)),
+        selected: HighlightDetails(solidColor: Color(0xFF000000)),
+        validMoves: Color(0xFF000000),
+        validPremoves: Color(0xFF000000),
+      );
+      for (final rule in Rule.values) {
+        for (final colorScheme in [ShogiboardColorScheme.natural, dashed]) {
+          for (final width in [0.0, 0.5, 2.0]) {
+            final p = BoardGridPainter(
+              geometry: ShogiboardGeometry.fromRule(rule, width: width, orientation: Side.sente),
+              colorScheme: colorScheme,
+              coordinates: true,
+            );
+            final recorder = PictureRecorder();
+            p.paint(Canvas(recorder), p.geometry.size);
+            recorder.endRecording().dispose();
+          }
+        }
+      }
+    });
 
     test('shades the light squares of the promotion zones', () {
       expect(

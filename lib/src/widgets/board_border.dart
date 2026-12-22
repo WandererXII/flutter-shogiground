@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../board_settings.dart';
@@ -118,6 +120,7 @@ class BorderedShogiboard extends StatelessWidget {
               height: geometry.height,
               child: _BorderCoordinates(
                 axis: Axis.vertical,
+                wrapWidth: math.max(border.width, _coordStyle.fontSize!),
                 labels: [
                   for (int row = 0; row < geometry.ranks; row++)
                     rankNotation.label(geometry.rankOfRow(row)),
@@ -133,29 +136,35 @@ class BorderedShogiboard extends StatelessWidget {
 
 /// Displays the coordinates along one edge of the board.
 class _BorderCoordinates extends StatelessWidget {
-  const _BorderCoordinates({required this.axis, required this.labels});
+  const _BorderCoordinates({required this.axis, required this.labels, this.wrapWidth});
 
   final Axis axis;
   final List<String> labels;
+
+  /// The width at which a label wraps to stack its characters, or `null` to keep it on one line.
+  final double? wrapWidth;
+
+  Widget _label(String label) {
+    final text = Text(
+      label,
+      style: _coordStyle,
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+      softWrap: wrapWidth != null,
+    );
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: wrapWidth == null ? text : SizedBox(width: wrapWidth, child: text),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Flex(
       direction: axis,
       textDirection: TextDirection.ltr,
-      children: [
-        for (final label in labels)
-          Expanded(
-            child: Center(
-              child: Text(
-                label,
-                style: _coordStyle,
-                textAlign: TextAlign.center,
-                textDirection: TextDirection.ltr,
-              ),
-            ),
-          ),
-      ],
+      children: [for (final label in labels) Expanded(child: Center(child: _label(label)))],
     );
   }
 }
