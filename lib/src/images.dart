@@ -87,7 +87,8 @@ class ShogigroundImages {
   /// resolution than the default.
   Future<ui.Image> load(AssetImage asset, {double? devicePixelRatio}) async {
     final key = await asset.obtainKey(ImageConfiguration(devicePixelRatio: devicePixelRatio));
-    return await (_assets[asset] ??= _ImageEntry.future(
+    return await (_assets[asset] ??= _pending(
+          asset,
           _fetchToMemory(asset.bundle ?? rootBundle, key.name),
         ))
         .retrieveAsync();
@@ -95,7 +96,18 @@ class ShogigroundImages {
 
   /// Loads the specified [base64] image into the cache.
   Future<ui.Image> loadBase64(AssetImage asset, String base64) {
-    return (_assets[asset] ??= _ImageEntry.future(_fetchFromBase64(base64))).retrieveAsync();
+    return (_assets[asset] ??= _pending(asset, _fetchFromBase64(base64))).retrieveAsync();
+  }
+
+  /// An entry for an image being loaded, removed if that fails so that it can be loaded again.
+  _ImageEntry _pending(AssetImage asset, Future<ui.Image> future) {
+    late final _ImageEntry entry;
+    return entry = _ImageEntry.future(
+      future,
+      onError: () {
+        if (_assets[asset] == entry) _assets.remove(asset);
+      },
+    );
   }
 
   /// Whether the cache contains the specified [key] or not.
@@ -124,10 +136,10 @@ class ShogigroundImages {
     return Future.wait(_assets.values.map((asset) => asset.retrieveAsync()));
   }
 
-  Future<ui.Image> _fetchFromBase64(String base64Data) {
+  Future<ui.Image> _fetchFromBase64(String base64Data) async {
     final data = base64Data.substring(base64Data.indexOf(',') + 1);
     final bytes = base64.decode(data);
-    return decodeImageFromList(bytes);
+    return await decodeImageFromList(bytes);
   }
 
   Future<ui.Image> _fetchToMemory(AssetBundle bundle, String name) async {
@@ -142,11 +154,13 @@ class ShogigroundImages {
 /// This class owns the [ui.Image] object, which can be disposed of using the
 /// [dispose] method.
 class _ImageEntry {
-  _ImageEntry.future(Future<ui.Image> future) : _future = future {
+  _ImageEntry.future(Future<ui.Image> future, {required void Function() onError})
+    : _future = future {
+    // The error is left to those who await the future.
     _future!.then((image) {
       _image = image;
       _future = null;
-    });
+    }, onError: (Object _) => onError());
   }
 
   _ImageEntry.fromImage(ui.Image image) : _image = image;
@@ -165,7 +179,7 @@ class _ImageEntry {
       _image = null;
     }
     if (_future != null) {
-      _future!.then((image) => image.dispose());
+      _future!.then((image) => image.dispose(), onError: (Object _) {});
       _future = null;
     }
   }

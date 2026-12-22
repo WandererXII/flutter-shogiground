@@ -25,6 +25,13 @@ void main() {
     expect(_cache.get(asset), image);
   });
 
+  test('a failed load throws and can be retried', () async {
+    const asset = AssetImage('piece.png');
+    await expectLater(_cache.loadBase64(asset, 'not an image'), throwsA(anything));
+    expect(_cache.containsKey(asset), isFalse);
+    expect(await _cache.loadBase64(asset, pixel), isA<ui.Image>());
+  });
+
   test('access non-existent image', () {
     expect(_cache.get(const AssetImage('non-existent.png')), null);
   });

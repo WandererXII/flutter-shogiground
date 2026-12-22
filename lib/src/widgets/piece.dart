@@ -4,7 +4,7 @@ import '../images.dart';
 import '../piece_set.dart';
 
 /// Widget that displays a shogi piece.
-class PieceWidget extends StatelessWidget {
+class PieceWidget extends StatefulWidget {
   const PieceWidget({
     super.key,
     required this.piece,
@@ -37,7 +37,40 @@ class PieceWidget extends StatelessWidget {
   AssetImage get imageProvider => pieceAssets.assetFor(piece, facingUp: facingUp);
 
   @override
+  State<PieceWidget> createState() => _PieceWidgetState();
+}
+
+class _PieceWidgetState extends State<PieceWidget> {
+  @override
+  void initState() {
+    super.initState();
+    _loadImage();
+  }
+
+  @override
+  void didUpdateWidget(PieceWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _loadImage();
+  }
+
+  Future<void> _loadImage() async {
+    if (widget.blindfoldMode) return;
+    final asset = widget.imageProvider;
+    if (ShogigroundImages.instance.get(asset) != null) return;
+    final dpr = WidgetsBinding.instance.platformDispatcher.implicitView?.devicePixelRatio;
+    try {
+      await ShogigroundImages.instance.load(asset, devicePixelRatio: dpr);
+    } catch (_) {
+      // The piece stays transparent.
+      return;
+    }
+    // The build reads the image of the current widget, so a late load of a former one is harmless.
+    if (mounted) setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final PieceWidget(:size, :blindfoldMode, :imageProvider, :opacity) = widget;
     if (blindfoldMode) {
       return SizedBox.fromSize(size: size);
     }
