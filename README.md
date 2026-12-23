@@ -167,6 +167,16 @@ dimensions and the roles. Use a piece set of that variant, see below.
 In chushogi some pieces can move twice in a turn. The board reports each step as a move; see the
 documentation of `Shogiboard` for how to handle them.
 
+### Zoom
+
+The user can zoom in and out with two fingers, and move around the zoomed board by moving both of them.
+This helps on large boards like the one of chushogi. Playing works as usual on a zoomed board.
+`controller.resetZoom()` shows the whole board again, for example at the start of a new game.
+
+Since the first finger of a zoom can touch the destination of the selected piece, a touch only plays the
+move when it is released. Set `ShogiboardSettings.enableZoom` to false to disable zooming, and to play
+the move as soon as its destination is touched (unless `moveOnRelease` is set).
+
 ### Settings and themes
 
 `ShogiboardSettings` configures the look and the behaviour of a board and its hands:

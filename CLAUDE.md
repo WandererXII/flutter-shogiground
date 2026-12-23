@@ -57,6 +57,13 @@ With `enableBorder` the board surface extends beyond the grid by `geometry.borde
 
 Pieces are not rotated on the canvas, there are images for both directions: painters ask `PieceAssets.assetFor(piece, facingUp:)` (`src/piece_set.dart`). The pieces of the opponent are always upside down: a piece faces up when its side is the `orientation` of the board.
 
+### Zoom
+
+With `ShogiboardSettings.enableZoom` (the default) two fingers zoom and pan a `Shogiboard`. The state is a `BoardZoom` (`src/widgets/zoom.dart`, internal) in `controller.zoomNotifier`; `ZoomView` applies it as a transform around the whole board, border included. It is reset by `controller.resetZoom()` and by a change of `rule`.
+
+- `_BoardState` converts positions with `_globalToBoard()` and `_squareAt()`, which know the zoom. Don't use `event.localPosition` of a move or up event, nor `geometry.offsetSquare()`: a square can be hidden outside of the view.
+- `TwoFingerGestureRecognizer` starts with the second finger. The first one has already begun a play gesture, which is undone with `_stateBeforeGesture`. What cannot be undone must wait for the release of a touch: that is why a tapped move is played like with `moveOnRelease`.
+
 ### Drops
 
 `ShogiHand` only displays the hand (counts come from the hands part of `GameData.sfen`) and forwards its pointer events to the board through `HandGestureDelegate` (`src/widgets/board_controller.dart`, internal), which `_BoardState` registers when it attaches to the controller. The board owns the whole gesture, so tap, drag, premove cancellation and multi-touch follow the same rules for a piece in hand and a piece on the board.

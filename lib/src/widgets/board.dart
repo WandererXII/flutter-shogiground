@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/gestures.dart';
@@ -13,6 +14,7 @@ import 'promotion.dart';
 import 'shape.dart';
 import 'board_annotation.dart';
 import 'static_board.dart';
+import 'zoom.dart';
 import '../images.dart';
 import '../models.dart';
 import '../piece_set.dart';
@@ -33,6 +35,12 @@ const double _kDragDistanceThreshold = 3.0;
 ///
 /// Put a [ShogiHand] with the same controller anywhere in the same overlay as the board to let the
 /// user drop pieces, by tap or by drag and drop. The destinations are in [GameData.validDrops].
+///
+/// ## Zoom
+///
+/// The user can zoom in and out with two fingers, and move around the zoomed board by moving both of
+/// them. This helps on large boards like the one of chushogi, whose squares are tiny on a phone. It
+/// can be disabled with [ShogiboardSettings.enableZoom].
 ///
 /// ## Moves in two steps
 ///
@@ -153,6 +161,9 @@ class Shogiboard extends StatefulWidget {
   _BoardState createState() => _BoardState();
 }
 
+/// What the first finger of a zoom gesture can have changed on the board.
+typedef _StateBeforeGesture = ({Square? selected, Piece? handPiece, Set<Shape> drawnShapes});
+
 class _BoardState extends State<Shogiboard>
     with TickerProviderStateMixin
     implements HandGestureDelegate {
@@ -228,9 +239,13 @@ class _BoardState extends State<Shogiboard>
   /// lifted.
   int _activePointers = 0;
 
-  /// Current render box during drag.
-  // ignore: use_late_for_private_fields_and_variables
-  RenderBox? _renderBox;
+  /// State of the board before the current gesture, to restore if it turns into a zoom.
+  ///
+  /// This is only set if the gesture has started with a single pointer on the board.
+  _StateBeforeGesture? _stateBeforeGesture;
+
+  /// Scale of the board when the current zoom gesture started.
+  double _zoomStartScale = 1.0;
 
   /// Pointer down event that started the shape being drawn.
   PointerDownEvent? _drawOrigin;
@@ -312,16 +327,29 @@ class _BoardState extends State<Shogiboard>
       behavior: HitTestBehavior.opaque, // stops hit test traversal immediately
       onPointerDown: (event) {
         _activePointers++;
+        if (_activePointers == 1) {
+          _stateBeforeGesture = (
+            selected: selected,
+            handPiece: _selectedHandPiece,
+            drawnShapes: _controller.drawnShapesNotifier.value,
+          );
+        }
         _onPointerDown(event);
       },
-      onPointerMove: (event) => _onPointerMove(event, event.localPosition),
+      // The local positions of the events are not used, because they don't follow a change of the
+      // zoom during the gesture.
+      onPointerMove: (event) {
+        if (mounted) _onPointerMove(event, _globalToBoard(event.position));
+      },
       onPointerUp: (event) {
         if (_activePointers > 0) _activePointers--;
-        _onPointerUp(event, event.localPosition);
+        if (mounted) _onPointerUp(event, _globalToBoard(event.position));
+        if (_activePointers == 0) _stateBeforeGesture = null;
       },
       onPointerCancel: (event) {
         if (_activePointers > 0) _activePointers--;
         _onPointerCancel(event);
+        if (_activePointers == 0) _stateBeforeGesture = null;
       },
       child: SizedBox.fromSize(
         key: const ValueKey('board-container'),
@@ -423,7 +451,39 @@ class _BoardState extends State<Shogiboard>
     // RepaintBoundary stops board repaints from propagating to the app's widget
     // tree. Without it, every animation tick or piece selection would dirty the
     // nearest ancestor compositing layer outside the board.
-    return RepaintBoundary(child: borderedShogiboard);
+    return RepaintBoundary(
+      child: RawGestureDetector(
+        gestures: {
+          if (settings.enableZoom)
+            TwoFingerGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<TwoFingerGestureRecognizer>(
+                  () => TwoFingerGestureRecognizer(
+                    debugOwner: this,
+                    supportedDevices: const {PointerDeviceKind.touch},
+                  ),
+                  (recognizer) {
+                    recognizer
+                      ..onStart = _onZoomStart
+                      ..onUpdate = _onZoomUpdate
+                      ..onEnd = _onZoomEnd;
+                  },
+                ),
+        },
+        // Only this part is rebuilt while zooming.
+        child: ValueListenableBuilder<BoardZoom>(
+          valueListenable: _controller.zoomNotifier,
+          builder:
+              (context, _, child) => ZoomView(
+                zoom: _zoom,
+                size: _boardSize,
+                borderRadius: settings.borderRadius,
+                boxShadow: settings.boxShadow,
+                child: child!,
+              ),
+          child: RepaintBoundary(child: borderedShogiboard),
+        ),
+      ),
+    );
   }
 
   @override
@@ -574,6 +634,12 @@ class _BoardState extends State<Shogiboard>
       _pendingPromotionViaDragAndDrop = false;
     }
 
+    if (!widget.settings.enableZoom) {
+      _controller.resetZoom();
+    } else if (oldBoard.orientation != widget.orientation) {
+      _controller.zoomNotifier.value = _zoom.flipped;
+    }
+
     if (oldBoard.settings.drawShape.enable != widget.settings.drawShape.enable) {
       _drawOrigin = null;
       _shapeAvatar = null;
@@ -649,24 +715,85 @@ class _BoardState extends State<Shogiboard>
     _syncHighlightNotifier();
   }
 
+  /// The part of the board that is visible.
+  BoardZoom get _zoom =>
+      widget.settings.enableZoom ? _controller.zoomNotifier.value : BoardZoom.none;
+
+  /// Position of the grid on the board, which is not zero if there is a border.
+  Offset get _gridOffset =>
+      widget.settings.enableBorder
+          ? Offset(_geometry.borderWidth, _geometry.borderWidth)
+          : Offset.zero;
+
+  /// Size of the board, including the border.
+  Size get _boardSize => _geometry.size + _gridOffset * 2;
+
+  /// The size of a square on the screen.
+  Size get _visibleSquareSize => _geometry.squareSize * _zoom.scale;
+
+  RenderBox get _renderBox => context.findRenderObject()! as RenderBox;
+
+  /// Returns the square at a position on the board, or `null` if there is none or if it is hidden
+  /// because the board is zoomed.
+  Square? _squareAt(Offset localPosition) {
+    final viewPosition = _zoom.boardToView(localPosition + _gridOffset, _boardSize);
+    // When not zoomed, the edges are those of the grid.
+    if (_zoom.isZoomed && !(Offset.zero & _boardSize).contains(viewPosition)) return null;
+    return _geometry.offsetSquare(localPosition);
+  }
+
   /// Returns the top left corner of the square under the pointer as a global offset.
-  Offset? _squareTargetGlobalOffset(Offset localPosition, RenderBox box) {
-    final square = _geometry.offsetSquare(localPosition);
+  Offset? _squareTargetGlobalOffset(Offset localPosition) {
+    final square = _squareAt(localPosition);
     if (square == null) return null;
-    final borderWidth = widget.settings.enableBorder ? _geometry.borderWidth : 0.0;
-    return box.localToGlobal(_geometry.squareOffset(square) + Offset(borderWidth, borderWidth));
+    return _renderBox.localToGlobal(
+      _zoom.boardToView(_geometry.squareOffset(square) + _gridOffset, _boardSize),
+    );
   }
 
   /// Converts a global position to a position on the board, excluding the border.
-  Offset _globalToBoard(Offset position) {
-    final borderWidth = widget.settings.enableBorder ? _geometry.borderWidth : 0.0;
-    final box = context.findRenderObject()! as RenderBox;
-    return box.globalToLocal(position) - Offset(borderWidth, borderWidth);
+  Offset _globalToBoard(Offset position) =>
+      _zoom.viewToBoard(_renderBox.globalToLocal(position), _boardSize) - _gridOffset;
+
+  /// Handles a second finger on the board: the user is not playing but zooming.
+  void _onZoomStart() {
+    _zoomStartScale = _zoom.scale;
+    _cancelDrawing();
+    final before = _stateBeforeGesture;
+    if (before == null) return;
+    _stateBeforeGesture = null;
+    // The first finger was not meant to select or deselect anything.
+    _cancelGesture();
+    if (_controller.interactive) {
+      final handPiece = before.handPiece;
+      if (handPiece != null && _isSelectableInHand(handPiece)) {
+        _setHandSelection(handPiece);
+      } else if (before.selected != null) {
+        onSelectSquare(before.selected);
+      }
+    }
+    _controller.drawnShapesNotifier.value = before.drawnShapes;
+  }
+
+  void _onZoomUpdate(Offset from, Offset to, double scale) {
+    if (!mounted) return;
+    _controller.zoomNotifier.value = _zoom.moved(
+      from: _renderBox.globalToLocal(from),
+      to: _renderBox.globalToLocal(to),
+      scale: (_zoomStartScale * scale).clamp(1.0, BoardZoom.maxScale(_geometry)),
+      size: _boardSize,
+    );
+  }
+
+  void _onZoomEnd() {
+    if (!mounted) return;
+    _controller.zoomNotifier.value = _zoom.settled;
   }
 
   @override
   void onHandPointerDown(PointerDownEvent event, Piece? piece) {
     _activePointers++;
+    _stateBeforeGesture = null;
     if (event.buttons != kPrimaryButton) return;
 
     if (widget.settings.drawShape.enable) {
@@ -745,7 +872,7 @@ class _BoardState extends State<Shogiboard>
   void _onPointerDown(PointerDownEvent details) {
     if (details.buttons != kPrimaryButton) return;
 
-    final square = _geometry.offsetSquare(details.localPosition);
+    final square = _squareAt(details.localPosition);
     if (square == null) return;
 
     widget.onTouchedSquare?.call(square);
@@ -783,7 +910,8 @@ class _BoardState extends State<Shogiboard>
     // more than one pointer is down, any additional pointer cancels the current
     // gesture and is ignored.
     if (_activePointers > 1) {
-      _cancelGesture();
+      // With no gesture to cancel, the user can be zooming again: this must not deselect the piece.
+      if (_gesturePointerDownEvent != null || !_isPossibleZoom(details)) _cancelGesture();
       return;
     }
 
@@ -799,9 +927,9 @@ class _BoardState extends State<Shogiboard>
     // - if the move was not possible but there is a movable piece under the
     // target square, select it
     if (_selectedHandPiece != null || (selected != null && square != selected)) {
-      // When moveOnRelease is enabled, don't move yet: arm the move and show a
+      // When moveOnRelease or zoom is enabled, don't move yet: arm the move and show a
       // target following the finger. The move is committed on pointer up.
-      if (widget.settings.moveOnRelease) {
+      if (widget.settings.moveOnRelease || _isPossibleZoom(details)) {
         final selectedPiece = _selectedHandPiece ?? pieces[selected];
         final canMoveSelected =
             _selectedHandPiece != null
@@ -841,10 +969,11 @@ class _BoardState extends State<Shogiboard>
     }
 
     // a premove was set before this gesture and it was not replaced by a new one:
-    // - if the user is holding one of their pieces, cancel the premove on pointer up
+    // - if the user is holding one of their pieces, or if a second finger can follow to zoom,
+    //   cancel the premove on pointer up
     // - otherwise cancel it right away
     if (premoveBefore != null && identical(_controller.premove, premoveBefore)) {
-      if (selected == square) {
+      if (selected == square || _isPossibleZoom(details)) {
         _premoveToCancelOnPointerUp = premoveBefore;
       } else {
         _controller.premove = null;
@@ -857,6 +986,10 @@ class _BoardState extends State<Shogiboard>
     }
   }
 
+  /// Whether the pointer can be one of the two fingers of a zoom gesture.
+  bool _isPossibleZoom(PointerDownEvent event) =>
+      widget.settings.enableZoom && event.kind == PointerDeviceKind.touch;
+
   /// Handles a pointer that moves to [localPosition] on the board, or outside of it.
   void _onPointerMove(PointerMoveEvent details, Offset localPosition) {
     if (details.buttons != kPrimaryButton) return;
@@ -865,7 +998,7 @@ class _BoardState extends State<Shogiboard>
     if (_drawOrigin != null) {
       if (_drawOrigin!.pointer != details.pointer) return;
       final distance = (details.position - _drawOrigin!.position).distance;
-      final square = _geometry.offsetSquare(localPosition);
+      final square = _squareAt(localPosition);
       if (square == null || distance <= _kDragDistanceThreshold) return;
       final shape = _shapeAvatar!.newDest(square);
       if (shape != _shapeAvatar) setState(() => _shapeAvatar = shape);
@@ -877,9 +1010,7 @@ class _BoardState extends State<Shogiboard>
     if (_releaseMoveTarget != null) {
       if (_gesturePointerDownEvent != null &&
           _gesturePointerDownEvent!.pointer == details.pointer) {
-        _releaseMoveTarget!.updateSquareTarget(
-          _squareTargetGlobalOffset(localPosition, _renderBox!),
-        );
+        _releaseMoveTarget!.updateSquareTarget(_squareTargetGlobalOffset(localPosition));
       }
       return;
     }
@@ -896,7 +1027,7 @@ class _BoardState extends State<Shogiboard>
     }
 
     _dragAvatar?.update(details);
-    _dragAvatar?.updateSquareTarget(_squareTargetGlobalOffset(localPosition, _renderBox!));
+    _dragAvatar?.updateSquareTarget(_squareTargetGlobalOffset(localPosition));
   }
 
   /// Handles a pointer released at [localPosition] on the board, or outside of it.
@@ -917,7 +1048,7 @@ class _BoardState extends State<Shogiboard>
       return;
     }
 
-    final square = _geometry.offsetSquare(localPosition);
+    final square = _squareAt(localPosition);
 
     // handle pointer up while choosing a moveOnRelease destination: commit the
     // move on the square under the released pointer
@@ -1002,7 +1133,7 @@ class _BoardState extends State<Shogiboard>
   void _onDragStart(PointerEvent origin) {
     final bool isMousePointer = origin.kind == PointerDeviceKind.mouse;
     final localPosition = _globalToBoard(origin.position);
-    final square = _isHandGesture ? null : _geometry.offsetSquare(localPosition);
+    final square = _isHandGesture ? null : _squareAt(localPosition);
     final Piece? piece;
     if (_isHandGesture) {
       piece = _selectedHandPiece;
@@ -1010,14 +1141,18 @@ class _BoardState extends State<Shogiboard>
       // The touched piece is not selected if it has just been moved there by a tap.
       piece = square != null && square == selected ? pieces[square] : null;
     }
+    final squareSize = _visibleSquareSize;
+    // The dragged piece is enlarged to be visible around the finger, which a zoomed one already is.
+    final isEnlarged = !isMousePointer && widget.settings.dragFeedbackScale != 1;
     final feedbackSize =
-        _geometry.squareSize * (isMousePointer ? 1 : widget.settings.dragFeedbackScale);
+        isEnlarged
+            ? _geometry.squareSize * math.max(widget.settings.dragFeedbackScale, _zoom.scale)
+            : squareSize;
     if (piece != null && (_isMovable(piece) || _isPremovable(piece))) {
       _draggedPieceSquareNotifier.value = square;
-      _renderBox ??= context.findRenderObject()! as RenderBox;
 
       final Offset feedbackOffset =
-          feedbackSize == _geometry.squareSize
+          !isEnlarged
               ? Offset(-feedbackSize.width / 2, -feedbackSize.height / 2)
               : Offset(
                 (widget.settings.dragFeedbackOffset.dx - 1) * feedbackSize.width / 2,
@@ -1036,12 +1171,12 @@ class _BoardState extends State<Shogiboard>
       _dragAvatar = _DragAvatar(
         overlayState: Overlay.of(context, debugRequiredFor: widget),
         initialPosition: origin.position,
-        initialTargetPosition: _squareTargetGlobalOffset(localPosition, _renderBox!),
+        initialTargetPosition: _squareTargetGlobalOffset(localPosition),
         image: image,
         feedbackSize: feedbackSize,
         feedbackOffset: feedbackOffset,
         targetKind: targetKind,
-        squareSize: _geometry.squareSize,
+        squareSize: squareSize,
       );
     }
   }
@@ -1049,7 +1184,6 @@ class _BoardState extends State<Shogiboard>
   void _onDragEnd() {
     _dragAvatar?.end();
     _dragAvatar = null;
-    _renderBox = null;
   }
 
   /// Tries to move the selected piece to [square]; if that is not possible but a
@@ -1071,7 +1205,6 @@ class _BoardState extends State<Shogiboard>
   /// Starts following the pointer with a square target so the user can choose a
   /// move destination, committed on pointer up (see [ShogiboardSettings.moveOnRelease]).
   void _beginReleaseMove(PointerDownEvent origin) {
-    _renderBox ??= context.findRenderObject()! as RenderBox;
     final bool isMousePointer = origin.kind == PointerDeviceKind.mouse;
     final targetKind =
         isMousePointer && widget.settings.dragTargetKind != DragTargetKind.none
@@ -1080,19 +1213,18 @@ class _BoardState extends State<Shogiboard>
     _releaseMoveTarget = _DragAvatar(
       overlayState: Overlay.of(context, debugRequiredFor: widget),
       initialPosition: origin.position,
-      initialTargetPosition: _squareTargetGlobalOffset(origin.localPosition, _renderBox!),
+      initialTargetPosition: _squareTargetGlobalOffset(origin.localPosition),
       image: null,
-      feedbackSize: _geometry.squareSize,
+      feedbackSize: _visibleSquareSize,
       feedbackOffset: Offset.zero,
       targetKind: targetKind,
-      squareSize: _geometry.squareSize,
+      squareSize: _visibleSquareSize,
     );
   }
 
   void _endReleaseMoveTarget() {
     _releaseMoveTarget?.end();
     _releaseMoveTarget = null;
-    _renderBox = null;
   }
 
   /// Discards the shape being drawn.
@@ -1110,7 +1242,6 @@ class _BoardState extends State<Shogiboard>
     _dragAvatar = null;
     _releaseMoveTarget?.end();
     _releaseMoveTarget = null;
-    _renderBox = null;
     _setSelection(null);
     _draggedPieceSquareNotifier.value = null;
     _gesturePointerDownEvent = null;
@@ -1211,6 +1342,18 @@ class _BoardState extends State<Shogiboard>
     };
   }
 
+  /// Asks the user whether to promote before making the [move] of the [side].
+  void _askPromotion(MoveOrDrop move, Side side, {required bool drop}) {
+    _setSelection(null);
+    _pendingPromotionViaDragAndDrop = drop;
+    _controller.pendingPromotion = move;
+    // Both choices must be visible.
+    if (_zoom.isZoomed) {
+      final rect = PromotionSelector.choicesRect(move.to, side, _geometry);
+      _controller.zoomNotifier.value = _zoom.revealing(rect.shift(_gridOffset), _boardSize);
+    }
+  }
+
   void _cancelPendingPromotion() {
     _pendingPromotionViaDragAndDrop = false;
     _controller.pendingPromotion = null;
@@ -1233,9 +1376,7 @@ class _BoardState extends State<Shogiboard>
     final choices = _dropChoices(piece, square);
     if (choices.isEmpty) return false;
     if (choices.length > 1) {
-      _setSelection(null);
-      _pendingPromotionViaDragAndDrop = drop;
-      _controller.pendingPromotion = DropMove(to: square, role: piece.role);
+      _askPromotion(DropMove(to: square, role: piece.role), piece.side, drop: drop);
     } else {
       _completeMove(DropMove(to: square, role: choices.single), piece.side, drop: drop);
     }
@@ -1262,9 +1403,7 @@ class _BoardState extends State<Shogiboard>
     } else if (pieceForcePromote(_rule, piece, square)) {
       _completeMove(move.withPromotion(true), piece.side, drop: drop);
     } else {
-      _setSelection(null);
-      _pendingPromotionViaDragAndDrop = drop;
-      _controller.pendingPromotion = move;
+      _askPromotion(move, piece.side, drop: drop);
     }
     return true;
   }

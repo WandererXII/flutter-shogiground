@@ -10,4 +10,5 @@ shogi.
 - `StaticShogiHand` for hands without interaction, also in a compact form for thumbnails.
 - Board themes and piece sets from lishogi.
 - Optional border (`enableBorder`), which is a part of the board and has traditional proportions.
+- Zoom and pan with two fingers (`enableZoom`).
 - Positions are SFEN strings and the rules library is dartshogi.

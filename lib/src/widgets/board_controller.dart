@@ -4,6 +4,7 @@ import 'package:meta/meta.dart';
 
 import 'animation.dart';
 import 'board_painter.dart';
+import 'zoom.dart';
 import '../sfen.dart';
 import '../models.dart';
 
@@ -59,6 +60,11 @@ abstract interface class HandGestureDelegate {
 /// User-drawn shapes are managed internally by the board via gestures.
 /// External shapes are supplied via [Shogiboard.shapes].
 ///
+/// ## Zoom
+///
+/// The user can zoom in with two fingers, see [ShogiboardSettings.enableZoom]. The zoom is kept when
+/// the position changes, until [resetZoom] is called or the [GameData.rule] changes.
+///
 /// The controller must be disposed when no longer needed.
 class ShogiboardController extends ChangeNotifier {
   /// Creates a controller for an interactive [Shogiboard] driven by [game].
@@ -72,6 +78,7 @@ class ShogiboardController extends ChangeNotifier {
     _pendingPromotionNotifier = ValueNotifier(null);
     _premoveNotifier = ValueNotifier(null);
     _selectedHandPieceNotifier = ValueNotifier(null);
+    _zoomNotifier = ValueNotifier(BoardZoom.none);
   }
 
   MoveOrDrop? _lastDropMove;
@@ -85,6 +92,7 @@ class ShogiboardController extends ChangeNotifier {
   late final ValueNotifier<MoveOrDrop?> _pendingPromotionNotifier;
   late final ValueNotifier<MoveOrDrop?> _premoveNotifier;
   late final ValueNotifier<Piece?> _selectedHandPieceNotifier;
+  late final ValueNotifier<BoardZoom> _zoomNotifier;
 
   HandGestureDelegate? _handGestureDelegate;
 
@@ -141,6 +149,9 @@ class ShogiboardController extends ChangeNotifier {
   ValueNotifier<MoveOrDrop?> get pendingPromotionNotifier => _pendingPromotionNotifier;
   @internal
   ValueNotifier<Piece?> get selectedHandPieceNotifier => _selectedHandPieceNotifier;
+
+  @internal
+  ValueNotifier<BoardZoom> get zoomNotifier => _zoomNotifier;
 
   /// The board that handles the gestures made on the hands, if one is attached.
   @internal
@@ -285,6 +296,11 @@ class ShogiboardController extends ChangeNotifier {
     _drawnShapesNotifier.value = {};
   }
 
+  /// Shows the whole board again if the user has zoomed in.
+  void resetZoom() {
+    _zoomNotifier.value = BoardZoom.none;
+  }
+
   /// Records that [move] was just performed via drag and drop.
   ///
   /// Called internally by the board when the user completes a move by dropping a
@@ -312,12 +328,14 @@ class ShogiboardController extends ChangeNotifier {
   /// suppresses the redundant translation of the dragged piece.
   ///
   /// Switching to another [GameData.rule] is never animated. It also clears the premove, the
-  /// pending promotion and the drawn shapes, whose squares may not exist on the new board.
+  /// pending promotion and the drawn shapes, whose squares may not exist on the new board, and
+  /// resets the zoom.
   void updatePosition(GameData game, {bool animate = true, bool resetPremove = false}) {
     final isRuleChange = game.rule != rule;
     if (isRuleChange) {
       _pendingPromotionNotifier.value = null;
       clearDrawnShapes();
+      resetZoom();
     }
     if (!animate || isRuleChange) {
       _animationController?.stop();
@@ -382,6 +400,7 @@ class ShogiboardController extends ChangeNotifier {
     _pendingPromotionNotifier.dispose();
     _premoveNotifier.dispose();
     _selectedHandPieceNotifier.dispose();
+    _zoomNotifier.dispose();
     super.dispose();
   }
 }

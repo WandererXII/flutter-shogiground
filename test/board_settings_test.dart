@@ -25,6 +25,13 @@ void main() {
         const ShogiboardSettings(enableBorder: true).copyWith(),
         const ShogiboardSettings(enableBorder: true),
       );
+
+      expect(const ShogiboardSettings().enableZoom, isTrue);
+      expect(
+        const ShogiboardSettings().copyWith(enableZoom: false),
+        const ShogiboardSettings(enableZoom: false),
+      );
+      expect(const ShogiboardSettings(enableZoom: false), isNot(const ShogiboardSettings()));
     });
   });
 }

@@ -65,6 +65,7 @@ class ShogiboardSettings {
     this.enablePremoves = true,
     this.pieceShiftMethod = PieceShiftMethod.either,
     this.moveOnRelease = false,
+    this.enableZoom = true,
   });
 
   /// Theme of the board
@@ -149,7 +150,18 @@ class ShogiboardSettings {
   /// dragging a piece but without the piece, and uses [dragTargetKind].
   ///
   /// This has no effect on drag-and-drop, which always commits on release.
+  ///
+  /// With [enableZoom] this is always the case for touches: the finger can be the first of two.
   final bool moveOnRelease;
+
+  /// Whether the user can zoom in and out with two fingers, and move around the zoomed board.
+  ///
+  /// Everything else works as usual on a zoomed board. The app can show the whole board again with
+  /// [ShogiboardController.resetZoom].
+  ///
+  /// While this is enabled, a move made by touching its destination is played when the finger is
+  /// released, see [moveOnRelease].
+  final bool enableZoom;
 
   /// Options to let the user draw shapes instead of moving pieces.
   ///
@@ -187,6 +199,7 @@ class ShogiboardSettings {
         other.enablePremoves == enablePremoves &&
         other.pieceShiftMethod == pieceShiftMethod &&
         other.moveOnRelease == moveOnRelease &&
+        other.enableZoom == enableZoom &&
         other.drawShape == drawShape;
   }
 
@@ -213,6 +226,7 @@ class ShogiboardSettings {
     enablePremoves,
     pieceShiftMethod,
     moveOnRelease,
+    enableZoom,
     drawShape,
   ]);
 
@@ -238,6 +252,7 @@ class ShogiboardSettings {
     bool? enablePremoves,
     PieceShiftMethod? pieceShiftMethod,
     bool? moveOnRelease,
+    bool? enableZoom,
     DrawShapeOptions? drawShape,
   }) {
     return ShogiboardSettings(
@@ -262,6 +277,7 @@ class ShogiboardSettings {
       enablePremoves: enablePremoves ?? this.enablePremoves,
       pieceShiftMethod: pieceShiftMethod ?? this.pieceShiftMethod,
       moveOnRelease: moveOnRelease ?? this.moveOnRelease,
+      enableZoom: enableZoom ?? this.enableZoom,
       drawShape: drawShape ?? this.drawShape,
     );
   }

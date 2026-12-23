@@ -909,7 +909,12 @@ void main() {
       });
 
       await tester.pumpWidget(
-        _TestApp(initialPlayerSide: PlayerSide.sente, gameEventStream: controller.stream),
+        _TestApp(
+          initialPlayerSide: PlayerSide.sente,
+          gameEventStream: controller.stream,
+          // The first finger is never lifted, so the next ones would zoom.
+          settings: const ShogiboardSettings(enableZoom: false),
+        ),
       );
 
       await TestAsyncUtils.guard<void>(() async {

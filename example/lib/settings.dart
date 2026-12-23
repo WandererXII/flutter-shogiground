@@ -16,6 +16,7 @@ class AppSettings {
     this.border = false,
     this.pieceShiftMethod = PieceShiftMethod.either,
     this.animation = true,
+    this.zoom = true,
     this.draw = false,
   });
 
@@ -31,6 +32,9 @@ class AppSettings {
   final bool border;
   final PieceShiftMethod pieceShiftMethod;
   final bool animation;
+
+  /// Whether the user can zoom with two fingers.
+  final bool zoom;
 
   /// Whether the user draws arrows instead of moving pieces.
   final bool draw;
@@ -59,6 +63,7 @@ class AppSettings {
       pieceShiftMethod: pieceShiftMethod,
       animationDuration:
           animation ? const Duration(milliseconds: 250) : Duration.zero,
+      enableZoom: zoom,
       drawShape: DrawShapeOptions(enable: draw),
     );
   }
@@ -72,6 +77,7 @@ class AppSettings {
     bool? border,
     PieceShiftMethod? pieceShiftMethod,
     bool? animation,
+    bool? zoom,
     bool? draw,
   }) {
     return AppSettings(
@@ -83,6 +89,7 @@ class AppSettings {
       border: border ?? this.border,
       pieceShiftMethod: pieceShiftMethod ?? this.pieceShiftMethod,
       animation: animation ?? this.animation,
+      zoom: zoom ?? this.zoom,
       draw: draw ?? this.draw,
     );
   }
@@ -231,6 +238,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 title: const Text('Animation'),
                 value: settings.animation,
                 onChanged: (value) => set(settings.copyWith(animation: value)),
+              ),
+              SwitchListTile(
+                title: const Text('Zoom'),
+                subtitle: const Text('With two fingers on the board'),
+                value: settings.zoom,
+                onChanged: (value) => set(settings.copyWith(zoom: value)),
               ),
               SwitchListTile(
                 title: const Text('Draw arrows'),

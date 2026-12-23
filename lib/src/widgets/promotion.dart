@@ -51,17 +51,32 @@ class PromotionSelector extends StatelessWidget {
   /// Callback when the promotion is canceled.
   final void Function() onCancel;
 
+  /// Whether the unpromoted piece is below the promoted one.
+  ///
+  /// The promoted piece is always on the destination square. The other one is on the side of the
+  /// player moving the piece, unless that is outside of the board.
+  static bool _isUnpromotedBelow(Square square, Side side, ShogiboardGeometry geometry) {
+    final row = geometry.rowOf(square);
+    return side == geometry.orientation ? row < geometry.ranks - 1 : row == 0;
+  }
+
+  /// The area of the board covered by both pieces, for a piece of the [side] moving to the [square].
+  static Rect choicesRect(Square square, Side side, ShogiboardGeometry geometry) {
+    final rect = geometry.squareRect(square);
+    final offset = Offset(0, geometry.squareHeight);
+    return rect.expandToInclude(
+      rect.shift(_isUnpromotedBelow(square, side, geometry) ? offset : -offset),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final squareSize = geometry.squareSize;
-    final offset = geometry.squareOffset(square);
-
-    // The promoted piece is always on the destination square. The other one is on the side of the
-    // player moving the piece, unless that is outside of the board.
-    final row = geometry.rowOf(square);
-    final isUnpromotedBelow =
-        piece.side == geometry.orientation ? row < geometry.ranks - 1 : row == 0;
-    final choices = isUnpromotedBelow ? const [true, false] : const [false, true];
+    final offset = choicesRect(square, piece.side, geometry).topLeft;
+    final choices =
+        _isUnpromotedBelow(square, piece.side, geometry)
+            ? const [true, false]
+            : const [false, true];
 
     return GestureDetector(
       onTap: onCancel,
@@ -75,7 +90,7 @@ class PromotionSelector extends StatelessWidget {
           children: [
             Positioned(
               left: offset.dx,
-              top: isUnpromotedBelow ? offset.dy : offset.dy - squareSize.height,
+              top: offset.dy,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: _panelColor,
