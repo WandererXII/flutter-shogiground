@@ -78,8 +78,9 @@ class BoardWithHands extends StatelessWidget {
               side: side,
               orientation: orientation,
               axis: sides ? Axis.vertical : Axis.horizontal,
-              squareWidth:
-                  sides ? sideHandWidth(width) : handSquareWidth(rule, settings, width),
+              squareWidth: sides
+                  ? sideHandWidth(width)
+                  : handSquareWidth(rule, settings, width),
               settings: settings,
             );
         final board = Shogiboard(
