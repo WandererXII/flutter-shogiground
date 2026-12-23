@@ -407,6 +407,20 @@ void main() {
     });
   });
 
+  testWidgets('pieces in hand cannot be selected or dropped while drawing', (tester) async {
+    await tester.pumpWidget(
+      const _App(settings: ShogiboardSettings(drawShape: DrawShapeOptions(enable: true))),
+    );
+    const pawn = Piece(side: Side.sente, role: Role.pawn);
+    final state = tester.state<_AppState>(find.byType(_App));
+
+    await _tapHand(tester, pawn);
+    expect(state.controller.selectedHandPiece, isNull);
+    await _drag(tester, pawn, _at(tester, Square.parse('5e')!));
+    expect(state.moves, isEmpty);
+    expect(state.controller.drawnShapes, isEmpty);
+  });
+
   group('Animation', () {
     testWidgets('a tapped piece appears on its square', (tester) async {
       await tester.pumpWidget(const _App());

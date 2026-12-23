@@ -1,12 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'models.dart';
 
-/// Options that control the shape drawing gesture on the board.
+/// Options that control the drawing of shapes on the board.
 ///
-/// When [enable] is true, the user can hold an empty square with one finger
-/// and tap or drag with another to draw [Circle]s and [Arrow]s. Completed
-/// shapes are stored in [ShogiboardController.drawnShapes] and can be
-/// cleared with [ShogiboardController.clearDrawnShapes].
+/// When [enable] is true, the gestures of the user draw instead of moving pieces: a tap on a square
+/// draws a [Circle], and dragging from one square to another an [Arrow]. Drawing the same shape
+/// again removes it. Pieces on the board and in hand cannot be moved in the meantime.
+///
+/// Completed shapes stay on the board when [enable] is set back to false, until the user selects a
+/// piece. They can also be cleared with [ShogiboardController.clearDrawnShapes].
 ///
 /// Externally supplied shapes (engine arrows, analysis annotations, etc.)
 /// are passed separately via [Shogiboard.shapes]; the board renders the
@@ -18,7 +20,7 @@ class DrawShapeOptions {
     this.newShapeColor = const Color(0xAA15781b), // default to lishogi.org green
   });
 
-  /// Whether to enable shape drawing.
+  /// Whether the user draws shapes instead of moving pieces.
   final bool enable;
 
   /// The color of the shape being drawn.

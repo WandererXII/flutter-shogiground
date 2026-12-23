@@ -81,6 +81,8 @@ Highlights, pieces and animations are drawn by `CustomPainter`s (`src/widgets/bo
 
 `Shape` is a sealed class hierarchy with three variants: `Arrow`, `Circle`, and `PieceShape`. Shapes are drawn on the board via custom painters in `src/widgets/shape.dart`.
 
+With `ShogiboardSettings.drawShape.enable` the user draws instead of playing: a tap draws a circle, a drag an arrow, and no piece on the board or in hand can be moved. Drawing works on a non-interactive board too.
+
 ### Key Types (from dartshogi)
 
 `Rule`, `Square`, `Piece`, `Role`, `Side`, `MoveOrDrop`, `NormalMove`, `DropMove`, `Hands` and `Dimensions` come from the `dartshogi` package. `Square` has no named constants: use `Square.parse('5g')`; tests have constants like `Sq.s5g` in `test/test_utils.dart`.

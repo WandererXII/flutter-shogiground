@@ -16,7 +16,7 @@ moves and legality come from your app, for example with
 - Moves by tap or drag and drop
 - Piece animations, last move, check and destination highlights
 - Board themes, piece sets from lishogi, coordinates in several notations, an optional border
-- Drawing shapes with two fingers, move annotations
+- A mode to draw arrows and circles instead of moving pieces, move annotations
 - Static boards for lists and a board editor
 
 ## Installation

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/gestures.dart';
@@ -23,8 +22,6 @@ import '../board_settings.dart';
 
 /// Number of logical pixels that have to be dragged before a drag starts.
 const double _kDragDistanceThreshold = 3.0;
-
-const _kCancelShapesDoubleTapDelay = Duration(milliseconds: 200);
 
 /// A shogiboard widget.
 ///
@@ -235,17 +232,8 @@ class _BoardState extends State<Shogiboard>
   // ignore: use_late_for_private_fields_and_variables
   RenderBox? _renderBox;
 
-  /// Pointer event that started the draw mode lock.
-  ///
-  /// This is used to switch to draw mode when the user holds the pointer to an
-  /// empty square, while drawing a shape with another finger at the same time.
-  PointerEvent? _drawModeLockOrigin;
-
-  /// Pointer event that started the shape drawing.
-  PointerEvent? _drawOrigin;
-
-  /// Double tap detection timer, used to cancel the shapes being drawn.
-  Timer? _cancelShapesDoubleTapTimer;
+  /// Pointer down event that started the shape being drawn.
+  PointerDownEvent? _drawOrigin;
 
   /// Avatar of the shape being drawn.
   Shape? _shapeAvatar;
@@ -513,7 +501,6 @@ class _BoardState extends State<Shogiboard>
     _draggedPieceSquareNotifier.dispose();
     _dragAvatar?.cancel();
     _releaseMoveTarget?.cancel();
-    _cancelShapesDoubleTapTimer?.cancel();
     super.dispose();
   }
 
@@ -562,18 +549,17 @@ class _BoardState extends State<Shogiboard>
     _syncHighlightNotifier();
     // The board dimensions depend on the variant, so this is the only change of
     // the game data that requires a rebuild.
-    if (_controller.game.rule != _rule) setState(() {});
+    if (_controller.game.rule != _rule) {
+      setState(() {
+        _drawOrigin = null;
+        _shapeAvatar = null;
+      });
+    }
   }
 
   @override
   void didUpdateWidget(Shogiboard oldBoard) {
     super.didUpdateWidget(oldBoard);
-    if (oldBoard.settings.drawShape.enable && !widget.settings.drawShape.enable) {
-      _drawModeLockOrigin = null;
-      _drawOrigin = null;
-      _shapeAvatar = null;
-    }
-
     if (oldBoard.controller != widget.controller) {
       oldBoard.controller.removeListener(_onControllerChange);
       oldBoard.controller.drawnShapesNotifier.removeListener(_onDrawnShapesChange);
@@ -586,6 +572,16 @@ class _BoardState extends State<Shogiboard>
       _controller.premoveNotifier.addListener(_onPremoveChange);
       _lastSideToMove = _controller.game.sideToMove;
       _pendingPromotionViaDragAndDrop = false;
+    }
+
+    if (oldBoard.settings.drawShape.enable != widget.settings.drawShape.enable) {
+      _drawOrigin = null;
+      _shapeAvatar = null;
+      // pieces cannot be played while drawing
+      if (widget.settings.drawShape.enable) {
+        _cancelGesture();
+        _cancelPendingPromotion();
+      }
     }
 
     _syncHighlightNotifier();
@@ -671,7 +667,14 @@ class _BoardState extends State<Shogiboard>
   @override
   void onHandPointerDown(PointerDownEvent event, Piece? piece) {
     _activePointers++;
-    if (event.buttons != kPrimaryButton || !_controller.interactive) return;
+    if (event.buttons != kPrimaryButton) return;
+
+    if (widget.settings.drawShape.enable) {
+      _cancelDrawing();
+      return;
+    }
+
+    if (!_controller.interactive) return;
 
     // same as on the board: only one pointer can play
     if (_activePointers > 1) {
@@ -687,9 +690,7 @@ class _BoardState extends State<Shogiboard>
     if (piece == null || !_isSelectableInHand(piece)) {
       _setSelection(null);
     } else {
-      if (widget.settings.drawShape.enable && _controller.drawnShapes.isNotEmpty) {
-        _controller.clearDrawnShapes();
-      }
+      if (_controller.drawnShapes.isNotEmpty) _controller.clearDrawnShapes();
       if (piece == _selectedHandPiece) {
         _shouldDeselectOnTapUp = true;
       } else {
@@ -754,44 +755,26 @@ class _BoardState extends State<Shogiboard>
 
     final Piece? piece = pieces[square];
 
+    // Drawing replaces playing. As when playing, an additional pointer cancels the current gesture.
     if (widget.settings.drawShape.enable) {
-      if (_drawModeLockOrigin == null) {
-        if (piece == null) {
-          // Sets a lock to the draw mode if the user holds the pointer to an
-          // empty square
-          _drawModeLockOrigin = details;
-
-          // double tap on empty square to clear shapes
-          if (_cancelShapesDoubleTapTimer != null) {
-            _controller.clearDrawnShapes();
-            _cancelShapesDoubleTapTimer?.cancel();
-            _cancelShapesDoubleTapTimer = null;
-          } else {
-            _cancelShapesDoubleTapTimer = Timer(_kCancelShapesDoubleTapDelay, () {
-              _cancelShapesDoubleTapTimer = null;
-            });
-          }
-        }
-        // selecting a piece to move should clear drawn shapes
-        else if (_isMovable(piece) || _isPremovable(piece)) {
-          _cancelShapesDoubleTapTimer?.cancel();
-          if (_controller.drawnShapes.isNotEmpty) {
-            _controller.clearDrawnShapes();
-          }
-        }
-      }
-      // draw mode takes priority over play mode when the draw mode lock is set
-      else if (_drawModeLockOrigin!.pointer != details.pointer) {
-        _drawOrigin = details;
-        setState(() {
-          _shapeAvatar = Circle(
-            color: widget.settings.drawShape.newShapeColor,
-            orig: square,
-            scale: 0.80,
-          );
-        });
+      if (_activePointers > 1) {
+        _cancelDrawing();
         return;
       }
+      setState(() {
+        _drawOrigin = details;
+        _shapeAvatar = Circle(
+          color: widget.settings.drawShape.newShapeColor,
+          orig: square,
+          scale: 0.80,
+        );
+      });
+      return;
+    }
+
+    // selecting a piece to move should clear drawn shapes
+    if ((_isMovable(piece) || _isPremovable(piece)) && _controller.drawnShapes.isNotEmpty) {
+      _controller.clearDrawnShapes();
     }
 
     if (!_controller.interactive) return;
@@ -879,16 +862,14 @@ class _BoardState extends State<Shogiboard>
     if (details.buttons != kPrimaryButton) return;
     if (!mounted) return;
 
-    // draw mode takes priority over play mode when the draw mode lock is set
-    if (_shapeAvatar != null && _drawOrigin != null && _drawOrigin!.pointer == details.pointer) {
+    if (_drawOrigin != null) {
+      if (_drawOrigin!.pointer != details.pointer) return;
       final distance = (details.position - _drawOrigin!.position).distance;
-      if (distance > _kDragDistanceThreshold) {
-        final square = _geometry.offsetSquare(localPosition);
-        if (square == null) return;
-        setState(() {
-          _shapeAvatar = _shapeAvatar!.newDest(square);
-        });
-      }
+      final square = _geometry.offsetSquare(localPosition);
+      if (square == null || distance <= _kDragDistanceThreshold) return;
+      final shape = _shapeAvatar!.newDest(square);
+      if (shape != _shapeAvatar) setState(() => _shapeAvatar = shape);
+      return;
     }
 
     // While a moveOnRelease destination is being chosen, the square target
@@ -924,16 +905,11 @@ class _BoardState extends State<Shogiboard>
   void _onPointerUp(PointerUpEvent details, Offset localPosition, {bool isOverHandOrigin = false}) {
     if (!mounted) return;
 
-    if (_drawModeLockOrigin != null && _drawModeLockOrigin!.pointer == details.pointer) {
-      _drawModeLockOrigin = null;
-    } else if (_shapeAvatar != null &&
-        _drawOrigin != null &&
-        _drawOrigin!.pointer == details.pointer) {
-      _controller.toggleDrawnShape(_shapeAvatar!.withScale(1.0));
-      setState(() {
-        _shapeAvatar = null;
-      });
-      _drawOrigin = null;
+    if (_drawOrigin != null) {
+      if (_drawOrigin!.pointer != details.pointer) return;
+      final shape = _shapeAvatar!.withScale(1.0);
+      _cancelDrawing();
+      _controller.toggleDrawnShape(shape);
       return;
     }
 
@@ -1006,15 +982,8 @@ class _BoardState extends State<Shogiboard>
   void _onPointerCancel(PointerCancelEvent details) {
     if (!mounted) return;
 
-    if (_drawModeLockOrigin != null && _drawModeLockOrigin!.pointer == details.pointer) {
-      _drawModeLockOrigin = null;
-    } else if (_shapeAvatar != null &&
-        _drawOrigin != null &&
-        _drawOrigin!.pointer == details.pointer) {
-      setState(() {
-        _shapeAvatar = null;
-      });
-      _drawOrigin = null;
+    if (_drawOrigin != null) {
+      if (_drawOrigin!.pointer == details.pointer) _cancelDrawing();
       return;
     }
 
@@ -1124,6 +1093,15 @@ class _BoardState extends State<Shogiboard>
     _releaseMoveTarget?.end();
     _releaseMoveTarget = null;
     _renderBox = null;
+  }
+
+  /// Discards the shape being drawn.
+  void _cancelDrawing() {
+    if (_drawOrigin == null) return;
+    setState(() {
+      _drawOrigin = null;
+      _shapeAvatar = null;
+    });
   }
 
   /// Cancels the current gesture and stops current selection/drag.

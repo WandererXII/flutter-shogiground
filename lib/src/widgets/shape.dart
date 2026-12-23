@@ -97,21 +97,17 @@ class _ArrowPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final lineWidth = scale * squareSize / 4;
+    final lineWidth = scale * squareSize / 5;
     final paint =
         Paint()
           ..strokeWidth = lineWidth
           ..color = color
           ..style = PaintingStyle.stroke;
 
-    final margin = squareSize / 3;
-
     final angle = (destCenter - origCenter).direction;
-    final fromMarginOffset = Offset(margin * math.cos(angle), margin * math.sin(angle));
     final arrowSize = scale * squareSize * 0.48;
     const arrowAngle = math.pi / 5;
 
-    final from = origCenter + fromMarginOffset;
     final to = destCenter;
 
     final path = Path();
@@ -129,7 +125,7 @@ class _ArrowPainter extends CustomPainter {
     final arrowHeight = arrowSize * math.sin((math.pi - (arrowAngle * 2)) / 2);
     final arrowOffset = Offset(arrowHeight * math.cos(angle), arrowHeight * math.sin(angle));
 
-    canvas.drawLine(from, to - arrowOffset, paint);
+    canvas.drawLine(origCenter, to - arrowOffset, paint);
 
     final pathPaint =
         paint

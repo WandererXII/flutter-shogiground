@@ -151,7 +151,7 @@ class ShogiboardSettings {
   /// This has no effect on drag-and-drop, which always commits on release.
   final bool moveOnRelease;
 
-  /// Options that control the shape drawing gesture (enable/disable and color).
+  /// Options to let the user draw shapes instead of moving pieces.
   ///
   /// Drawn shapes are stored in [ShogiboardController] and can be cleared with
   /// [ShogiboardController.clearDrawnShapes].

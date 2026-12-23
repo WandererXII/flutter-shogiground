@@ -662,13 +662,7 @@ void main() {
     testWidgets('while a finger stays down on an empty square, other pointer gestures are no-op', (
       WidgetTester tester,
     ) async {
-      // Draw shapes are disabled here: when enabled, holding an empty square
-      // enters draw mode and a second finger would draw a shape, short-circuiting
-      // before the play-gesture lock (_currentPointerDownEvent) is consulted. We
-      // disable it so this test actually exercises that lock.
-      await tester.pumpWidget(
-        const _TestApp(initialPlayerSide: PlayerSide.both, settings: ShogiboardSettings()),
-      );
+      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
       await TestAsyncUtils.guard<void>(() async {
         // finger 1 goes down on an empty square (5f) and stays down
         final finger1 = await tester.startGesture(squareOffset(tester, Sq.s5f));
@@ -702,11 +696,7 @@ void main() {
     testWidgets(
       'a leftover finger blocks gestures even after the first finger that owned the gesture lifts',
       (WidgetTester tester) async {
-        // Draw shapes disabled so all fingers stay on the play-gesture path
-        // (see the empty-square test above for why).
-        await tester.pumpWidget(
-          const _TestApp(initialPlayerSide: PlayerSide.both, settings: ShogiboardSettings()),
-        );
+        await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
         await TestAsyncUtils.guard<void>(() async {
           // finger 1 goes down and selects 5g (it owns the gesture)
           final finger1 = await tester.startGesture(squareOffset(tester, Sq.s5g));
@@ -725,47 +715,6 @@ void main() {
 
           // a fresh finger 3 must still be ignored, because a finger remains
           // down on the board
-          final finger3 = await tester.startGesture(squareOffset(tester, Sq.s5g));
-          await tester.pump();
-          expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
-
-          await finger3.up();
-          await finger2.up();
-          await tester.pump();
-
-          // all fingers released: the board can be interacted with again
-          await tester.tapAt(squareOffset(tester, Sq.s5g));
-          await tester.pump();
-          expect(_isSelectedHighlight(tester, Sq.s5g), isTrue);
-        });
-      },
-    );
-
-    testWidgets(
-      'a leftover finger blocks gestures even after the owner lifts, with draw mode enabled',
-      (WidgetTester tester) async {
-        // Draw shapes enabled (the default): all fingers land on pieces so none
-        // of them enters draw mode (which is triggered by holding an empty
-        // square), keeping every finger on the play-gesture path.
-        await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
-        await TestAsyncUtils.guard<void>(() async {
-          // finger 1 goes down on a piece and selects 5g (it owns the gesture)
-          final finger1 = await tester.startGesture(squareOffset(tester, Sq.s5g));
-          await tester.pump();
-          expect(_isSelectedHighlight(tester, Sq.s5g), isTrue);
-
-          // finger 2 goes down on another piece: it cancels the selection and
-          // stays down
-          final finger2 = await tester.startGesture(squareOffset(tester, Sq.s6g));
-          await tester.pump();
-          expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
-
-          // the gesture owner (finger 1) lifts, but finger 2 is still down
-          await finger1.up();
-          await tester.pump();
-
-          // a fresh finger 3 on a piece must still be ignored, because a finger
-          // remains down on the board
           final finger3 = await tester.startGesture(squareOffset(tester, Sq.s5g));
           await tester.pump();
           expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
@@ -2885,232 +2834,142 @@ void main() {
       expect(_isSelectedHighlight(tester, Sq.s5g), isTrue);
     });
 
+    const drawSettings = ShogiboardSettings(
+      drawShape: DrawShapeOptions(enable: true, newShapeColor: Color(0xFF0000FF)),
+    );
+    const twoRanksUp = Offset(0, -(squareHeight * 2));
+
     testWidgets('cannot draw if not enabled', (WidgetTester tester) async {
       await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
 
-      await TestAsyncUtils.guard<void>(() async {
-        // keep pressing an empty square to enable drawing shapes
-        final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-
-        // drawing a circle with another tap
-        final tapGesture = await tester.startGesture(squareOffset(tester, Sq.s5e));
-        await tapGesture.up();
-
-        await pressGesture.up();
-      });
-
-      expect(find.byType(BoardShapeWidget), findsNothing);
-    });
-
-    testWidgets('draw a circle by hand', (WidgetTester tester) async {
-      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
-
-      await TestAsyncUtils.guard<void>(() async {
-        // keep pressing an empty square to enable drawing shapes
-        final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-
-        // drawing a circle with another tap
-        final tapGesture = await tester.startGesture(squareOffset(tester, Sq.s5e));
-        await tapGesture.up();
-
-        await pressGesture.up();
-      });
-
-      // wait for the double tap delay to expire
-      await tester.pump(const Duration(milliseconds: 210));
-
-      expect(find.byType(BoardShapeWidget), paints..path(color: const Color(0xFF0000FF)));
-    });
-
-    testWidgets('draw an arrow by hand', (WidgetTester tester) async {
-      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
-
-      // keep pressing an empty square to enable drawing shapes
-      final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-
-      await tester.dragFrom(squareOffset(tester, Sq.s5g), const Offset(0, -(squareHeight * 2)));
-
-      await pressGesture.up();
-
-      // wait for the double tap delay to expire
-      await tester.pump(const Duration(milliseconds: 210));
-
-      expect(
-        find.byType(BoardShapeWidget),
-        paints
-          ..line(color: const Color(0xFF0000FF))
-          ..path(color: const Color(0xFF0000FF)),
-      );
-    });
-
-    testWidgets('can draw shapes on an non-interactive board', (WidgetTester tester) async {
-      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.none));
-
-      // keep pressing an empty square to enable drawing shapes
-      final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-
-      await tester.dragFrom(squareOffset(tester, Sq.s5g), const Offset(0, -(squareHeight * 2)));
-
-      await pressGesture.up();
-
-      // wait for the double tap delay to expire
-      await tester.pump(const Duration(milliseconds: 210));
-
-      expect(
-        find.byType(BoardShapeWidget),
-        paints
-          ..line(color: const Color(0xFF0000FF))
-          ..path(color: const Color(0xFF0000FF)),
-      );
-    });
-
-    testWidgets('double tap to clear shapes', (WidgetTester tester) async {
-      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
-
-      await TestAsyncUtils.guard<void>(() async {
-        // keep pressing an empty square to enable drawing shapes
-        final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-
-        // drawing a circle with another tap
-        final tapGesture = await tester.startGesture(squareOffset(tester, Sq.s5e));
-        await tapGesture.up();
-
-        await pressGesture.up();
-      });
-
-      // wait for the double tap delay to expire
-      await tester.pump(const Duration(milliseconds: 210));
-
-      // keep pressing an empty square to enable drawing shapes
-      final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-
-      await tester.dragFrom(squareOffset(tester, Sq.s5g), const Offset(0, -(squareHeight * 2)));
-
-      await pressGesture.up();
-
-      // wait for the double tap delay to expire
-      await tester.pump(const Duration(milliseconds: 210));
-
-      expect(find.byType(BoardShapeWidget), findsNWidgets(2));
-
-      await tester.tapAt(squareOffset(tester, Sq.s9e));
-      await tester.tapAt(squareOffset(tester, Sq.s9e));
+      await tester.tapAt(squareOffset(tester, Sq.s5e));
+      await tester.dragFrom(squareOffset(tester, Sq.s5e), twoRanksUp);
       await tester.pump();
+      expect(find.byType(BoardShapeWidget), findsNothing);
 
+      // nor with a second finger
+      final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
+      await tester.dragFrom(squareOffset(tester, Sq.s5e), twoRanksUp);
+      await pressGesture.up();
+      await tester.pump();
       expect(find.byType(BoardShapeWidget), findsNothing);
     });
 
-    testWidgets('selecting one piece should clear user drawn shapes', (WidgetTester tester) async {
-      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
+    for (final playerSide in [PlayerSide.both, PlayerSide.none]) {
+      testWidgets('draws a circle with a tap, playerSide: $playerSide', (tester) async {
+        await tester.pumpWidget(_TestApp(initialPlayerSide: playerSide, settings: drawSettings));
 
-      await TestAsyncUtils.guard<void>(() async {
-        // keep pressing an empty square to enable drawing shapes
-        final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
+        await tester.tapAt(squareOffset(tester, Sq.s5e));
+        await tester.pump();
 
-        // drawing a circle with another tap
-        final tapGesture = await tester.startGesture(squareOffset(tester, Sq.s5e));
-        await tapGesture.up();
-
-        await pressGesture.up();
+        expect(find.byType(BoardShapeWidget), paints..path(color: const Color(0xFF0000FF)));
       });
 
-      // wait for the double tap delay to expire
-      await tester.pump(const Duration(milliseconds: 210));
+      testWidgets('draws an arrow with a drag, playerSide: $playerSide', (tester) async {
+        await tester.pumpWidget(_TestApp(initialPlayerSide: playerSide, settings: drawSettings));
 
+        await tester.dragFrom(squareOffset(tester, Sq.s5g), twoRanksUp);
+        await tester.pump();
+
+        expect(
+          tester.widget<BoardShapeWidget>(find.byType(BoardShapeWidget)).shape,
+          const Arrow(orig: Sq.s5g, dest: Sq.s5e, color: Color(0xFF0000FF)),
+        );
+      });
+    }
+
+    testWidgets('pieces cannot be moved while drawing', (tester) async {
+      await tester.pumpWidget(
+        const _TestApp(initialPlayerSide: PlayerSide.both, settings: drawSettings),
+      );
+
+      await tester.tapAt(squareOffset(tester, Sq.s5g));
+      await tester.pump();
+      expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
+      await tester.tapAt(squareOffset(tester, Sq.s5f));
+      await tester.dragFrom(squareOffset(tester, Sq.s5g), const Offset(0, -squareHeight));
+      await tester.pumpAndSettle();
+
+      expect(_piecesPainter(tester).pieces[Sq.s5g], sentePawn);
+      expect(_piecesPainter(tester).pieces.containsKey(Sq.s5f), isFalse);
+      expect(find.byType(BoardShapeWidget), findsNWidgets(3));
+    });
+
+    testWidgets('a second finger cancels the shape being drawn', (tester) async {
+      await tester.pumpWidget(
+        const _TestApp(initialPlayerSide: PlayerSide.both, settings: drawSettings),
+      );
+
+      final finger1 = await tester.startGesture(squareOffset(tester, Sq.s5g));
+      await finger1.moveBy(twoRanksUp);
+      await tester.pump();
+      expect(find.byType(BoardShapeWidget), findsOneWidget);
+
+      final finger2 = await tester.startGesture(squareOffset(tester, Sq.s9e));
+      await finger2.moveBy(twoRanksUp);
+      await finger2.up();
+      await finger1.up();
+      await tester.pump();
+      expect(find.byType(BoardShapeWidget), findsNothing);
+
+      // all fingers released: the user can draw again
+      await tester.tapAt(squareOffset(tester, Sq.s5e));
+      await tester.pump();
+      expect(find.byType(BoardShapeWidget), findsOneWidget);
+    });
+
+    testWidgets('a cancelled pointer discards the shape', (tester) async {
+      await tester.pumpWidget(
+        const _TestApp(initialPlayerSide: PlayerSide.both, settings: drawSettings),
+      );
+
+      final gesture = await tester.startGesture(squareOffset(tester, Sq.s5g));
+      await gesture.moveBy(twoRanksUp);
+      await gesture.cancel();
+      await tester.pump();
+      expect(find.byType(BoardShapeWidget), findsNothing);
+    });
+
+    testWidgets('enabling it deselects the piece, disabling it keeps the shapes until a piece is '
+        'selected', (tester) async {
+      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
+      await tester.tapAt(squareOffset(tester, Sq.s5g));
+      await tester.pump();
+      expect(_isSelectedHighlight(tester, Sq.s5g), isTrue);
+
+      await tester.pumpWidget(
+        const _TestApp(initialPlayerSide: PlayerSide.both, settings: drawSettings),
+      );
+      expect(_isSelectedHighlight(tester, Sq.s5g), isFalse);
+      await tester.tapAt(squareOffset(tester, Sq.s5e));
+
+      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
       expect(find.byType(BoardShapeWidget), findsOneWidget);
 
       await tester.tapAt(squareOffset(tester, Sq.s5g));
       await tester.pump();
-
+      expect(_isSelectedHighlight(tester, Sq.s5g), isTrue);
       expect(find.byType(BoardShapeWidget), findsNothing);
     });
 
-    testWidgets('drawing the same circle twice removes it', (WidgetTester tester) async {
-      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
-
-      Future<void> drawCircle() async {
-        await TestAsyncUtils.guard<void>(() async {
-          final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-          final tapGesture = await tester.startGesture(squareOffset(tester, Sq.s5e));
-          await tapGesture.up();
-          await pressGesture.up();
-        });
-        await tester.pump(const Duration(milliseconds: 210));
-      }
-
-      await drawCircle();
-      expect(find.byType(BoardShapeWidget), findsOneWidget);
-
-      await drawCircle();
-      expect(find.byType(BoardShapeWidget), findsNothing);
-    });
-
-    testWidgets('drawing the same arrow twice removes it', (WidgetTester tester) async {
-      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
-
-      Future<void> drawArrow() async {
-        final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-        await tester.dragFrom(squareOffset(tester, Sq.s5g), const Offset(0, -(squareHeight * 2)));
-        await pressGesture.up();
-        await tester.pump(const Duration(milliseconds: 210));
-      }
-
-      await drawArrow();
-      expect(find.byType(BoardShapeWidget), findsOneWidget);
-
-      await drawArrow();
-      expect(find.byType(BoardShapeWidget), findsNothing);
-    });
-
-    testWidgets('drawing a different shape on the same square adds to the set', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(const _TestApp(initialPlayerSide: PlayerSide.both));
-
-      // draw a circle on 5e
-      await TestAsyncUtils.guard<void>(() async {
-        final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-        final tapGesture = await tester.startGesture(squareOffset(tester, Sq.s5e));
-        await tapGesture.up();
-        await pressGesture.up();
-      });
-      await tester.pump(const Duration(milliseconds: 210));
-
-      // draw an arrow from 5e to 5c — different shape, same origin square
-      final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-      await tester.dragFrom(squareOffset(tester, Sq.s5e), const Offset(0, -(squareHeight * 2)));
-      await pressGesture.up();
-      await tester.pump(const Duration(milliseconds: 210));
-
-      expect(find.byType(BoardShapeWidget), findsNWidgets(2));
-    });
-
-    testWidgets('external shapes are displayed alongside drawn shapes', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('drawing the same shape twice removes it', (WidgetTester tester) async {
       await tester.pumpWidget(
-        _TestApp(
-          initialPlayerSide: PlayerSide.both,
-          initialShapes: {const Arrow(orig: Sq.s6i, dest: Sq.s6f, color: Color(0xFFFF0000))},
-        ),
+        const _TestApp(initialPlayerSide: PlayerSide.both, settings: drawSettings),
       );
 
-      // external shape is visible
+      // two shapes from the same square
+      await tester.tapAt(squareOffset(tester, Sq.s5e));
+      await tester.dragFrom(squareOffset(tester, Sq.s5e), twoRanksUp);
+      await tester.pump();
+      expect(find.byType(BoardShapeWidget), findsNWidgets(2));
+
+      await tester.tapAt(squareOffset(tester, Sq.s5e));
+      await tester.pump();
       expect(find.byType(BoardShapeWidget), findsOneWidget);
 
-      await TestAsyncUtils.guard<void>(() async {
-        // draw a circle by hand
-        final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-        final tapGesture = await tester.startGesture(squareOffset(tester, Sq.s5e));
-        await tapGesture.up();
-        await pressGesture.up();
-      });
-
-      // wait for the double tap delay to expire
-      await tester.pump(const Duration(milliseconds: 210));
-
-      // both external and drawn shapes are visible
-      expect(find.byType(BoardShapeWidget), findsNWidgets(2));
+      await tester.dragFrom(squareOffset(tester, Sq.s5e), twoRanksUp);
+      await tester.pump();
+      expect(find.byType(BoardShapeWidget), findsNothing);
     });
 
     testWidgets('clearing drawn shapes does not affect external shapes', (
@@ -3119,28 +2978,17 @@ void main() {
       await tester.pumpWidget(
         _TestApp(
           initialPlayerSide: PlayerSide.both,
+          settings: drawSettings,
           initialShapes: {const Circle(orig: Sq.s6f, color: Color(0xFFFF0000))},
         ),
       );
 
-      await TestAsyncUtils.guard<void>(() async {
-        // draw a circle by hand
-        final pressGesture = await tester.startGesture(squareOffset(tester, Sq.s9e));
-        final tapGesture = await tester.startGesture(squareOffset(tester, Sq.s5e));
-        await tapGesture.up();
-        await pressGesture.up();
-      });
-
-      await tester.pump(const Duration(milliseconds: 210));
-
+      await tester.tapAt(squareOffset(tester, Sq.s5e));
+      await tester.pump();
       expect(find.byType(BoardShapeWidget), findsNWidgets(2));
 
-      // double tap to clear drawn shapes
-      await tester.tapAt(squareOffset(tester, Sq.s9e));
-      await tester.tapAt(squareOffset(tester, Sq.s9e));
+      tester.widget<Shogiboard>(find.byType(Shogiboard)).controller.clearDrawnShapes();
       await tester.pump();
-
-      // only the external shape remains
       expect(find.byType(BoardShapeWidget), findsOneWidget);
     });
   });
@@ -3887,9 +3735,7 @@ class _TestAppState extends State<_TestApp> {
 
   StreamSubscription<GameEvent>? _gameEventSub;
 
-  ShogiboardSettings get defaultSettings => const ShogiboardSettings(
-    drawShape: DrawShapeOptions(enable: true, newShapeColor: Color(0xFF0000FF)),
-  );
+  ShogiboardSettings get defaultSettings => const ShogiboardSettings();
 
   @override
   void initState() {

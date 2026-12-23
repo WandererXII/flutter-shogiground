@@ -16,6 +16,7 @@ class AppSettings {
     this.border = false,
     this.pieceShiftMethod = PieceShiftMethod.either,
     this.animation = true,
+    this.draw = false,
   });
 
   /// The board theme, or `null` to choose one that fits the variant.
@@ -30,6 +31,9 @@ class AppSettings {
   final bool border;
   final PieceShiftMethod pieceShiftMethod;
   final bool animation;
+
+  /// Whether the user draws arrows instead of moving pieces.
+  final bool draw;
 
   PieceSet pieceSet(Rule rule) {
     final sets = pieceSetsFor(rule);
@@ -55,6 +59,7 @@ class AppSettings {
       pieceShiftMethod: pieceShiftMethod,
       animationDuration:
           animation ? const Duration(milliseconds: 250) : Duration.zero,
+      drawShape: DrawShapeOptions(enable: draw),
     );
   }
 
@@ -67,6 +72,7 @@ class AppSettings {
     bool? border,
     PieceShiftMethod? pieceShiftMethod,
     bool? animation,
+    bool? draw,
   }) {
     return AppSettings(
       theme: theme != null ? theme() : this.theme,
@@ -77,6 +83,7 @@ class AppSettings {
       border: border ?? this.border,
       pieceShiftMethod: pieceShiftMethod ?? this.pieceShiftMethod,
       animation: animation ?? this.animation,
+      draw: draw ?? this.draw,
     );
   }
 }
@@ -224,6 +231,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 title: const Text('Animation'),
                 value: settings.animation,
                 onChanged: (value) => set(settings.copyWith(animation: value)),
+              ),
+              SwitchListTile(
+                title: const Text('Draw arrows'),
+                subtitle: const Text('Instead of moving pieces'),
+                value: settings.draw,
+                onChanged: (value) => set(settings.copyWith(draw: value)),
               ),
             ],
           );
