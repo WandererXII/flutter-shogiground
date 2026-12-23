@@ -70,13 +70,21 @@ void main() {
       for (final rule in Rule.values) {
         for (final colorScheme in [ShogiboardColorScheme.natural, dashed]) {
           for (final width in [0.0, 0.5, 2.0]) {
-            final p = BoardGridPainter(
-              geometry: ShogiboardGeometry.fromRule(rule, width: width, orientation: Side.sente),
-              colorScheme: colorScheme,
-              coordinates: true,
+            final geometry = ShogiboardGeometry.fromRule(
+              rule,
+              width: width,
+              orientation: Side.sente,
             );
             final recorder = PictureRecorder();
-            p.paint(Canvas(recorder), p.geometry.size);
+            final canvas = Canvas(recorder);
+            BoardGridPainter(
+              geometry: geometry,
+              colorScheme: colorScheme,
+            ).paint(canvas, geometry.size);
+            CoordinatesPainter(
+              geometry: geometry,
+              colorScheme: colorScheme,
+            ).paint(canvas, geometry.size);
             recorder.endRecording().dispose();
           }
         }
@@ -95,5 +103,27 @@ void main() {
           }),
       );
     });
+  });
+
+  testWidgets('the coordinates are painted above the pieces', (tester) async {
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: StaticShogiboard(
+            width: 300,
+            orientation: Side.sente,
+            sfen: 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1',
+            settings: StaticShogiboardSettings(enableCoordinates: true),
+          ),
+        ),
+      ),
+    );
+    final painters =
+        tester.widgetList<CustomPaint>(find.byType(CustomPaint)).map((w) => w.painter).toList();
+    expect(
+      painters.indexWhere((p) => p is CoordinatesPainter),
+      greaterThan(painters.lastIndexWhere((p) => p is PiecesPainter)),
+    );
   });
 }

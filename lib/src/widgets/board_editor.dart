@@ -255,13 +255,7 @@ class _BoardEditorState extends State<ShogiboardEditor> {
       brightness: widget.settings.brightness,
       contrast: widget.settings.contrast,
       hue: widget.settings.hue,
-      child: ShogiboardBackground(
-        geometry: geometry,
-        colorScheme: widget.settings.colorScheme,
-        coordinates: widget.settings.border == null && widget.settings.enableCoordinates,
-        fileNotation: widget.settings.fileNotation,
-        rankNotation: widget.settings.rankNotation,
-      ),
+      child: ShogiboardBackground(geometry: geometry, colorScheme: widget.settings.colorScheme),
     );
 
     final List<Widget> highlightedBackground = [
@@ -304,6 +298,16 @@ class _BoardEditorState extends State<ShogiboardEditor> {
             else
               ...highlightedBackground,
             ...squareWidgets,
+            if (widget.settings.border == null && widget.settings.enableCoordinates)
+              CustomPaint(
+                size: geometry.size,
+                painter: CoordinatesPainter(
+                  geometry: geometry,
+                  colorScheme: widget.settings.colorScheme,
+                  fileNotation: widget.settings.fileNotation,
+                  rankNotation: widget.settings.rankNotation,
+                ),
+              ),
           ],
         ),
       ),

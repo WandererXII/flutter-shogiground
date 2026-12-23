@@ -7,31 +7,15 @@ import '../board_color_scheme.dart';
 import '../coordinates.dart';
 import 'geometry.dart';
 
-/// The background of a shogiboard: the board itself, its grid and optionally the coordinates.
+/// The background of a shogiboard: the board itself and its grid.
 class ShogiboardBackground extends StatelessWidget {
-  const ShogiboardBackground({
-    super.key,
-    required this.geometry,
-    required this.colorScheme,
-    this.coordinates = false,
-    this.fileNotation = CoordinateNotation.numeric,
-    this.rankNotation = CoordinateNotation.numeric,
-  });
+  const ShogiboardBackground({super.key, required this.geometry, required this.colorScheme});
 
   /// Geometry of the board.
   final ShogiboardGeometry geometry;
 
   /// Colors of the board and of the grid.
   final ShogiboardColorScheme colorScheme;
-
-  /// Whether to draw the coordinates inside of the squares, along the top and right edges.
-  final bool coordinates;
-
-  /// Notation of the file coordinates.
-  final CoordinateNotation fileNotation;
-
-  /// Notation of the rank coordinates.
-  final CoordinateNotation rankNotation;
 
   @override
   Widget build(BuildContext context) {
@@ -49,45 +33,22 @@ class ShogiboardBackground extends StatelessWidget {
             Image(image: image, fit: BoxFit.cover)
           else
             ColoredBox(color: colorScheme.board),
-          CustomPaint(
-            painter: BoardGridPainter(
-              geometry: geometry,
-              colorScheme: colorScheme,
-              coordinates: coordinates,
-              fileNotation: fileNotation,
-              rankNotation: rankNotation,
-            ),
-          ),
+          CustomPaint(painter: BoardGridPainter(geometry: geometry, colorScheme: colorScheme)),
         ],
       ),
     );
   }
 }
 
-/// Paints the squares, grid lines, star points and optionally the coordinates.
+/// Paints the squares, grid lines and star points.
 class BoardGridPainter extends CustomPainter {
-  const BoardGridPainter({
-    required this.geometry,
-    required this.colorScheme,
-    this.coordinates = false,
-    this.fileNotation = CoordinateNotation.numeric,
-    this.rankNotation = CoordinateNotation.numeric,
-  });
+  const BoardGridPainter({required this.geometry, required this.colorScheme});
 
   /// Geometry of the board.
   final ShogiboardGeometry geometry;
 
   /// Colors and style of the grid.
   final ShogiboardColorScheme colorScheme;
-
-  /// Whether to draw the coordinates.
-  final bool coordinates;
-
-  /// Notation of the file coordinates.
-  final CoordinateNotation fileNotation;
-
-  /// Notation of the rank coordinates.
-  final CoordinateNotation rankNotation;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -96,7 +57,6 @@ class BoardGridPainter extends CustomPainter {
       _paintGrid(canvas);
       if (colorScheme.starPoints) _paintStarPoints(canvas);
     }
-    if (coordinates) _paintCoordinates(canvas);
   }
 
   void _paintSquares(Canvas canvas) {
@@ -179,7 +139,37 @@ class BoardGridPainter extends CustomPainter {
     }
   }
 
-  void _paintCoordinates(Canvas canvas) {
+  @override
+  bool shouldRepaint(BoardGridPainter oldDelegate) {
+    return geometry != oldDelegate.geometry || colorScheme != oldDelegate.colorScheme;
+  }
+}
+
+/// Paints the coordinates inside of the squares, along the top and right edges.
+///
+/// It goes above the pieces, which would hide the labels of the squares they are on.
+class CoordinatesPainter extends CustomPainter {
+  const CoordinatesPainter({
+    required this.geometry,
+    required this.colorScheme,
+    this.fileNotation = CoordinateNotation.numeric,
+    this.rankNotation = CoordinateNotation.numeric,
+  });
+
+  /// Geometry of the board.
+  final ShogiboardGeometry geometry;
+
+  /// Colors of the board, with that of the coordinates.
+  final ShogiboardColorScheme colorScheme;
+
+  /// Notation of the file coordinates.
+  final CoordinateNotation fileNotation;
+
+  /// Notation of the rank coordinates.
+  final CoordinateNotation rankNotation;
+
+  @override
+  void paint(Canvas canvas, Size size) {
     const edgeOffset = 2.0;
     final style = TextStyle(
       inherit: false,
@@ -211,11 +201,14 @@ class BoardGridPainter extends CustomPainter {
     }
   }
 
+  // The pieces below stay reachable.
   @override
-  bool shouldRepaint(BoardGridPainter oldDelegate) {
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(CoordinatesPainter oldDelegate) {
     return geometry != oldDelegate.geometry ||
         colorScheme != oldDelegate.colorScheme ||
-        coordinates != oldDelegate.coordinates ||
         fileNotation != oldDelegate.fileNotation ||
         rankNotation != oldDelegate.rankNotation;
   }

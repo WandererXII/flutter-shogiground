@@ -272,13 +272,7 @@ class _BoardState extends State<Shogiboard>
       brightness: settings.brightness,
       contrast: settings.contrast,
       hue: settings.hue,
-      child: ShogiboardBackground(
-        geometry: geometry,
-        colorScheme: colorScheme,
-        coordinates: settings.border == null && settings.enableCoordinates,
-        fileNotation: settings.fileNotation,
-        rankNotation: settings.rankNotation,
-      ),
+      child: ShogiboardBackground(geometry: geometry, colorScheme: colorScheme),
     );
 
     final highlightsPainter = HighlightsPainter(
@@ -374,6 +368,16 @@ class _BoardState extends State<Shogiboard>
               child: CustomPaint(size: geometry.size, isComplex: true, painter: piecesPainter),
             ),
             CustomPaint(size: geometry.size, painter: translatingPiecesPainter, willChange: true),
+            if (settings.border == null && settings.enableCoordinates)
+              CustomPaint(
+                size: geometry.size,
+                painter: CoordinatesPainter(
+                  geometry: geometry,
+                  colorScheme: settings.colorScheme,
+                  fileNotation: settings.fileNotation,
+                  rankNotation: settings.rankNotation,
+                ),
+              ),
             for (final shape in shapes)
               BoardShapeWidget(
                 shape: shape,

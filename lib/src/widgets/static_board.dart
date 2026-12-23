@@ -324,13 +324,7 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
         brightness: settings.brightness,
         contrast: settings.contrast,
         hue: settings.hue,
-        child: ShogiboardBackground(
-          geometry: geometry,
-          colorScheme: settings.colorScheme,
-          coordinates: !hasBorder && settings.enableCoordinates,
-          fileNotation: settings.fileNotation,
-          rankNotation: settings.rankNotation,
-        ),
+        child: ShogiboardBackground(geometry: geometry, colorScheme: settings.colorScheme),
       ),
       CustomPaint(size: geometry.size, painter: highlightsPainter),
     ];
@@ -357,6 +351,16 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
           CustomPaint(size: geometry.size, painter: fadingPiecesPainter),
           CustomPaint(size: geometry.size, painter: piecesPainter),
           CustomPaint(size: geometry.size, painter: translatingPiecesPainter),
+          if (!hasBorder && settings.enableCoordinates)
+            CustomPaint(
+              size: geometry.size,
+              painter: CoordinatesPainter(
+                geometry: geometry,
+                colorScheme: settings.colorScheme,
+                fileNotation: settings.fileNotation,
+                rankNotation: settings.rankNotation,
+              ),
+            ),
           for (final shape in widget.shapes)
             BoardShapeWidget(
               shape: shape,
