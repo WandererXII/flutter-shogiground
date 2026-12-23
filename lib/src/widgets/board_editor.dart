@@ -170,12 +170,7 @@ class _BoardEditorState extends State<ShogiboardEditor> {
     final List<Widget> squareWidgets =
         geometry.squares.map((square) {
           final piece = widget.pieces[square];
-          final facingUp =
-              piece == null ||
-              widget.settings.pieceOrientationBehavior.isFacingUp(
-                piece.side,
-                orientation: widget.orientation,
-              );
+          final facingUp = piece == null || piece.side == widget.orientation;
 
           final data = piece == null ? null : _dragData(square, piece);
           if (piece == null) _squareData.remove(square);

@@ -1,4 +1,3 @@
-import 'package:dartshogi/dartshogi.dart' show Side;
 import 'package:flutter/widgets.dart';
 
 import 'board_color_scheme.dart';
@@ -16,29 +15,6 @@ enum PieceShiftMethod {
 
   /// Both tap and drag are enabled.
   either,
-}
-
-/// Describes how pieces on the board are oriented.
-///
-/// In most piece sets the direction a piece points to is the only thing that tells the sides
-/// apart, so [facingUser] and [sideToPlay] are only useful with the few sets that draw each side
-/// differently.
-enum PieceOrientationBehavior {
-  /// Pieces are always facing user.
-  facingUser,
-
-  /// Opponent's pieces are upside down (the default).
-  opponentUpsideDown,
-
-  /// Piece orientation matches side to play, for over the board play where each user grabs the device in turn.
-  sideToPlay;
-
-  /// Whether the pieces of the [side] face up, on a board seen from [orientation].
-  bool isFacingUp(Side side, {required Side orientation, Side? sideToMove}) => switch (this) {
-    facingUser => true,
-    opponentUpsideDown => side == orientation,
-    sideToPlay => sideToMove != orientation.opposite,
-  };
 }
 
 /// Describes the kind of drag target highlighted on the board when dragging a piece.
@@ -111,7 +87,6 @@ class ShogiboardSettings {
     this.dragFeedbackScale = 2.0,
     this.dragFeedbackOffset = const Offset(0.0, -1.0),
     this.dragTargetKind = DragTargetKind.circle,
-    this.pieceOrientationBehavior = PieceOrientationBehavior.opponentUpsideDown,
 
     // shape drawing
     this.drawShape = const DrawShapeOptions(),
@@ -184,9 +159,6 @@ class ShogiboardSettings {
   /// The kind of drag target highlight when dragging a piece
   final DragTargetKind dragTargetKind;
 
-  /// Controls if any pieces are displayed upside down.
-  final PieceOrientationBehavior pieceOrientationBehavior;
-
   /// Whether premoves are enabled.
   final bool enablePremoves;
 
@@ -239,7 +211,6 @@ class ShogiboardSettings {
         other.dragFeedbackScale == dragFeedbackScale &&
         other.dragFeedbackOffset == dragFeedbackOffset &&
         other.dragTargetKind == dragTargetKind &&
-        other.pieceOrientationBehavior == pieceOrientationBehavior &&
         other.enablePremoves == enablePremoves &&
         other.pieceShiftMethod == pieceShiftMethod &&
         other.moveOnRelease == moveOnRelease &&
@@ -266,7 +237,6 @@ class ShogiboardSettings {
     dragFeedbackScale,
     dragFeedbackOffset,
     dragTargetKind,
-    pieceOrientationBehavior,
     enablePremoves,
     pieceShiftMethod,
     moveOnRelease,
@@ -292,7 +262,6 @@ class ShogiboardSettings {
     double? dragFeedbackScale,
     Offset? dragFeedbackOffset,
     DragTargetKind? dragTargetKind,
-    PieceOrientationBehavior? pieceOrientationBehavior,
     bool? enablePremoves,
     PieceShiftMethod? pieceShiftMethod,
     bool? moveOnRelease,
@@ -317,7 +286,6 @@ class ShogiboardSettings {
       dragFeedbackScale: dragFeedbackScale ?? this.dragFeedbackScale,
       dragFeedbackOffset: dragFeedbackOffset ?? this.dragFeedbackOffset,
       dragTargetKind: dragTargetKind ?? this.dragTargetKind,
-      pieceOrientationBehavior: pieceOrientationBehavior ?? this.pieceOrientationBehavior,
       enablePremoves: enablePremoves ?? this.enablePremoves,
       pieceShiftMethod: pieceShiftMethod ?? this.pieceShiftMethod,
       moveOnRelease: moveOnRelease ?? this.moveOnRelease,
@@ -351,7 +319,6 @@ class StaticShogiboardSettings {
     this.animationDuration = const Duration(milliseconds: 200),
     this.showLastMove = true,
     this.blindfoldMode = false,
-    this.pieceOrientationBehavior = PieceOrientationBehavior.opponentUpsideDown,
   });
 
   /// Derives static settings from a full [ShogiboardSettings], keeping only the
@@ -372,7 +339,6 @@ class StaticShogiboardSettings {
       animationDuration: settings.animationDuration,
       showLastMove: settings.showLastMove,
       blindfoldMode: settings.blindfoldMode,
-      pieceOrientationBehavior: settings.pieceOrientationBehavior,
     );
   }
 
@@ -418,9 +384,6 @@ class StaticShogiboardSettings {
   /// Pieces are hidden in blindfold mode
   final bool blindfoldMode;
 
-  /// Controls if any pieces are displayed upside down.
-  final PieceOrientationBehavior pieceOrientationBehavior;
-
   StaticShogiboardSettings copyWith({
     ShogiboardColorScheme? colorScheme,
     PieceAssets? pieceAssets,
@@ -436,7 +399,6 @@ class StaticShogiboardSettings {
     Duration? animationDuration,
     bool? showLastMove,
     bool? blindfoldMode,
-    PieceOrientationBehavior? pieceOrientationBehavior,
   }) {
     return StaticShogiboardSettings(
       colorScheme: colorScheme ?? this.colorScheme,
@@ -453,7 +415,6 @@ class StaticShogiboardSettings {
       animationDuration: animationDuration ?? this.animationDuration,
       showLastMove: showLastMove ?? this.showLastMove,
       blindfoldMode: blindfoldMode ?? this.blindfoldMode,
-      pieceOrientationBehavior: pieceOrientationBehavior ?? this.pieceOrientationBehavior,
     );
   }
 
@@ -479,8 +440,7 @@ class StaticShogiboardSettings {
         other.rankNotation == rankNotation &&
         other.animationDuration == animationDuration &&
         other.showLastMove == showLastMove &&
-        other.blindfoldMode == blindfoldMode &&
-        other.pieceOrientationBehavior == pieceOrientationBehavior;
+        other.blindfoldMode == blindfoldMode;
   }
 
   @override
@@ -499,6 +459,5 @@ class StaticShogiboardSettings {
     animationDuration,
     showLastMove,
     blindfoldMode,
-    pieceOrientationBehavior,
   ]);
 }

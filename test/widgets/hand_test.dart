@@ -133,22 +133,6 @@ void main() {
       await tester.pumpWidget(const _App(orientation: Side.gote));
       expect(facingUp(sentePawn), isFalse);
       expect(facingUp(gotePawn), isTrue);
-
-      await tester.pumpWidget(
-        const _App(
-          settings: ShogiboardSettings(
-            animationDuration: Duration.zero,
-            pieceOrientationBehavior: PieceOrientationBehavior.sideToPlay,
-          ),
-        ),
-      );
-      expect(facingUp(sentePawn), isTrue);
-      expect(facingUp(gotePawn), isTrue);
-      // follows the turn
-      await _tapHand(tester, sentePawn);
-      await _tapSquare(tester, Sq.s9e);
-      expect(facingUp(sentePawn), isFalse);
-      expect(facingUp(gotePawn), isFalse);
     });
 
     testWidgets('does nothing without a board', (tester) async {

@@ -87,7 +87,6 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
   bool _highlightImagesLoaded = false;
   late final BoardHighlightNotifier _highlightNotifier;
 
-  late final ValueNotifier<GameData?> _gameNotifier;
   late final ValueNotifier<Pieces> _piecesNotifier;
   late final ValueNotifier<TranslatingPieces> _translatingPiecesNotifier;
   late final ValueNotifier<FadingPieces> _fadingPiecesNotifier;
@@ -106,7 +105,6 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
   @override
   void initState() {
     super.initState();
-    _gameNotifier = ValueNotifier(null);
     _piecesNotifier = ValueNotifier(readBoardSfen(widget.rule, widget.sfen));
     _translatingPiecesNotifier = ValueNotifier({});
     _fadingPiecesNotifier = ValueNotifier({});
@@ -174,7 +172,6 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
 
   @override
   void dispose() {
-    _gameNotifier.dispose();
     _piecesNotifier.dispose();
     _translatingPiecesNotifier.dispose();
     _fadingPiecesNotifier.dispose();
@@ -275,10 +272,8 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
       pieceAssets: settings.pieceAssets,
       geometry: geometry,
       draggedPieceSquareNotifier: null,
-      gameNotifier: _gameNotifier,
       pendingPromotionNotifier: _noPendingPromotionNotifier,
       blindfoldMode: settings.blindfoldMode,
-      pieceOrientationBehavior: settings.pieceOrientationBehavior,
       imagesLoaded: imagesLoaded,
     );
 
@@ -287,8 +282,6 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
       geometry: geometry,
       pieceAssets: settings.pieceAssets,
       blindfoldMode: settings.blindfoldMode,
-      pieceOrientationBehavior: settings.pieceOrientationBehavior,
-      gameNotifier: _gameNotifier,
       animation: _fadeAnimation,
     );
 
@@ -297,8 +290,6 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
       geometry: geometry,
       pieceAssets: settings.pieceAssets,
       blindfoldMode: settings.blindfoldMode,
-      pieceOrientationBehavior: settings.pieceOrientationBehavior,
-      gameNotifier: _gameNotifier,
       animation: _translationAnimation,
     );
 
@@ -361,12 +352,7 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
                 rankNotation: settings.rankNotation,
               ),
             ),
-          for (final shape in widget.shapes)
-            BoardShapeWidget(
-              shape: shape,
-              geometry: geometry,
-              pieceOrientationBehavior: settings.pieceOrientationBehavior,
-            ),
+          for (final shape in widget.shapes) BoardShapeWidget(shape: shape, geometry: geometry),
         ],
       ),
     );

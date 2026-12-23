@@ -293,10 +293,8 @@ class _BoardState extends State<Shogiboard>
       pieceAssets: settings.pieceAssets,
       geometry: geometry,
       draggedPieceSquareNotifier: _draggedPieceSquareNotifier,
-      gameNotifier: _controller.gameNotifier,
       pendingPromotionNotifier: _controller.pendingPromotionNotifier,
       blindfoldMode: settings.blindfoldMode,
-      pieceOrientationBehavior: settings.pieceOrientationBehavior,
       imagesLoaded: _imagesLoaded,
     );
 
@@ -305,8 +303,6 @@ class _BoardState extends State<Shogiboard>
       geometry: geometry,
       pieceAssets: settings.pieceAssets,
       blindfoldMode: settings.blindfoldMode,
-      pieceOrientationBehavior: settings.pieceOrientationBehavior,
-      gameNotifier: _controller.gameNotifier,
       animation: _controller.fadeAnimation,
     );
 
@@ -315,8 +311,6 @@ class _BoardState extends State<Shogiboard>
       geometry: geometry,
       pieceAssets: settings.pieceAssets,
       blindfoldMode: settings.blindfoldMode,
-      pieceOrientationBehavior: settings.pieceOrientationBehavior,
-      gameNotifier: _controller.gameNotifier,
       animation: _controller.translationAnimation,
     );
 
@@ -378,13 +372,7 @@ class _BoardState extends State<Shogiboard>
                   rankNotation: settings.rankNotation,
                 ),
               ),
-            for (final shape in shapes)
-              BoardShapeWidget(
-                shape: shape,
-                geometry: geometry,
-                pieceOrientationBehavior: settings.pieceOrientationBehavior,
-                sideToMove: game.sideToMove,
-              ),
+            for (final shape in shapes) BoardShapeWidget(shape: shape, geometry: geometry),
             if (_shapeAvatar != null) BoardShapeWidget(shape: _shapeAvatar!, geometry: geometry),
             for (final entry in annotations.entries)
               BoardAnnotation(geometry: geometry, square: entry.key, annotation: entry.value),
@@ -1058,19 +1046,12 @@ class _BoardState extends State<Shogiboard>
       _draggedPieceSquareNotifier.value = square;
       _renderBox ??= context.findRenderObject()! as RenderBox;
 
-      // When the device is handed over, the piece must not hide under the finger of the player on
-      // the other side.
-      final isSeenFromTop =
-          widget.settings.pieceOrientationBehavior == PieceOrientationBehavior.sideToPlay &&
-          !_isFacingUp(piece.side);
-      final dragFeedbackOffsetY = (isSeenFromTop ? -1 : 1) * widget.settings.dragFeedbackOffset.dy;
-
       final Offset feedbackOffset =
           feedbackSize == _geometry.squareSize
               ? Offset(-feedbackSize.width / 2, -feedbackSize.height / 2)
               : Offset(
                 (widget.settings.dragFeedbackOffset.dx - 1) * feedbackSize.width / 2,
-                (dragFeedbackOffsetY - 1) * feedbackSize.height / 2,
+                (widget.settings.dragFeedbackOffset.dy - 1) * feedbackSize.height / 2,
               );
 
       final targetKind =
@@ -1158,13 +1139,8 @@ class _BoardState extends State<Shogiboard>
     _premoveToCancelOnPointerUp = null;
   }
 
-  /// Whether the pieces of this side point to the top of the screen, according to the widget
-  /// settings.
-  bool _isFacingUp(Side side) => widget.settings.pieceOrientationBehavior.isFacingUp(
-    side,
-    orientation: widget.orientation,
-    sideToMove: _controller.game.sideToMove,
-  );
+  /// Whether the pieces of this side point to the top of the screen.
+  bool _isFacingUp(Side side) => side == widget.orientation;
 
   /// Whether the piece in hand can be selected, to drop it now or as a premove.
   bool _isSelectableInHand(Piece piece) =>

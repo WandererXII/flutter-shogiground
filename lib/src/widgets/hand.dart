@@ -71,7 +71,6 @@ class ShogiHand extends StatefulWidget {
 class _ShogiHandState extends State<ShogiHand> {
   late Rule _rule;
   late Hand _hand;
-  late Side _sideToMove;
 
   @override
   void initState() {
@@ -102,13 +101,12 @@ class _ShogiHandState extends State<ShogiHand> {
     final game = widget.controller.game;
     _rule = game.rule;
     _hand = readHandsSfen(game.rule, game.sfen).side(widget.side);
-    _sideToMove = game.sideToMove;
   }
 
   void _onGameChange() {
-    final (rule, hand, facingUp) = (_rule, _hand, _facingUp);
+    final (rule, hand) = (_rule, _hand);
     _readGame();
-    if (rule != _rule || hand != _hand || facingUp != _facingUp) setState(() {});
+    if (rule != _rule || hand != _hand) setState(() {});
   }
 
   Future<void> _loadImages() async {
@@ -118,12 +116,6 @@ class _ShogiHandState extends State<ShogiHand> {
     await ShogigroundImages.instance.loadAll(assets, devicePixelRatio: dpr);
     if (mounted) setState(() {});
   }
-
-  bool get _facingUp => widget.settings.pieceOrientationBehavior.isFacingUp(
-    widget.side,
-    orientation: widget.orientation,
-    sideToMove: _sideToMove,
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -148,7 +140,7 @@ class _ShogiHandState extends State<ShogiHand> {
               piece: Piece(side: widget.side, role: role),
               count: _hand.countOf(role),
               size: widget.squareSize,
-              facingUp: _facingUp,
+              facingUp: widget.side == widget.orientation,
               settings: widget.settings,
             ),
         ],

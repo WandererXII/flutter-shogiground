@@ -54,10 +54,8 @@ void main() {
         pieceAssets: const ShogiboardSettings().pieceAssets,
         geometry: geometry,
         draggedPieceSquareNotifier: ValueNotifier<Square?>(draggedPieceSquare),
-        gameNotifier: ValueNotifier<GameData?>(null),
         pendingPromotionNotifier: ValueNotifier<NormalMove?>(pendingPromotion),
         blindfoldMode: blindfoldMode,
-        pieceOrientationBehavior: PieceOrientationBehavior.opponentUpsideDown,
         imagesLoaded: true,
       );
     }
@@ -119,56 +117,28 @@ void main() {
   group('piece facing', () {
     // The painters must pick the art that faces the right way, for each side.
     for (final orientation in Side.values) {
-      for (final sideToMove in Side.values) {
-        for (final behavior in PieceOrientationBehavior.values) {
-          testWidgets('$behavior, orientation: $orientation, to move: $sideToMove', (tester) async {
-            await _installFakePieceImages();
-            final painter = PiecesPainter(
-              piecesNotifier: ValueNotifier({Sq.s5g: sentePawn, Sq.s5c: gotePawn}),
-              translatingPiecesNotifier: ValueNotifier(const {}),
-              pieceAssets: kDefaultPieceAssets,
-              geometry: ShogiboardGeometry.fromRule(
-                Rule.shogi,
-                width: 198,
-                orientation: orientation,
-              ),
-              draggedPieceSquareNotifier: null,
-              gameNotifier: ValueNotifier(
-                GameData(
-                  sfen: '',
-                  playerSide: PlayerSide.both,
-                  sideToMove: sideToMove,
-                  validMoves: const {},
-                ),
-              ),
-              pendingPromotionNotifier: ValueNotifier(null),
-              blindfoldMode: false,
-              pieceOrientationBehavior: behavior,
-              imagesLoaded: true,
-            );
-            final (senteUp, goteUp) = switch (behavior) {
-              PieceOrientationBehavior.facingUser => (true, true),
-              PieceOrientationBehavior.opponentUpsideDown => (
-                orientation == Side.sente,
-                orientation == Side.gote,
-              ),
-              PieceOrientationBehavior.sideToPlay => (
-                sideToMove == orientation,
-                sideToMove == orientation,
-              ),
-            };
-            ui.Image? imageOf(Piece piece, bool facingUp) => ShogigroundImages.instance.get(
-              kDefaultPieceAssets.assetFor(piece, facingUp: facingUp),
-            );
-            expect(
-              _paintOf(painter),
-              paints
-                ..drawImageRect(image: imageOf(sentePawn, senteUp))
-                ..drawImageRect(image: imageOf(gotePawn, goteUp)),
-            );
-          });
-        }
-      }
+      testWidgets('orientation: $orientation', (tester) async {
+        await _installFakePieceImages();
+        final painter = PiecesPainter(
+          piecesNotifier: ValueNotifier({Sq.s5g: sentePawn, Sq.s5c: gotePawn}),
+          translatingPiecesNotifier: ValueNotifier(const {}),
+          pieceAssets: kDefaultPieceAssets,
+          geometry: ShogiboardGeometry.fromRule(Rule.shogi, width: 198, orientation: orientation),
+          draggedPieceSquareNotifier: null,
+          pendingPromotionNotifier: ValueNotifier(null),
+          blindfoldMode: false,
+          imagesLoaded: true,
+        );
+        final senteUp = orientation == Side.sente;
+        ui.Image? imageOf(Piece piece, bool facingUp) =>
+            ShogigroundImages.instance.get(kDefaultPieceAssets.assetFor(piece, facingUp: facingUp));
+        expect(
+          _paintOf(painter),
+          paints
+            ..drawImageRect(image: imageOf(sentePawn, senteUp))
+            ..drawImageRect(image: imageOf(gotePawn, !senteUp)),
+        );
+      });
     }
   });
 
@@ -183,8 +153,6 @@ void main() {
         geometry: geometry,
         pieceAssets: const ShogiboardSettings().pieceAssets,
         blindfoldMode: blindfoldMode,
-        pieceOrientationBehavior: PieceOrientationBehavior.opponentUpsideDown,
-        gameNotifier: ValueNotifier<GameData?>(null),
         animation: AlwaysStoppedAnimation<double>(t),
       );
     }
@@ -395,8 +363,6 @@ void main() {
         geometry: geometry,
         pieceAssets: const ShogiboardSettings().pieceAssets,
         blindfoldMode: blindfoldMode,
-        pieceOrientationBehavior: PieceOrientationBehavior.opponentUpsideDown,
-        gameNotifier: ValueNotifier<GameData?>(null),
         animation: AlwaysStoppedAnimation<double>(t),
       );
     }

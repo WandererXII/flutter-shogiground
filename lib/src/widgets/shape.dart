@@ -1,8 +1,6 @@
 import 'dart:math' as math;
-import 'package:dartshogi/dartshogi.dart';
 import 'package:flutter/widgets.dart';
 
-import '../board_settings.dart';
 import '../models.dart';
 import 'geometry.dart';
 import 'board.dart';
@@ -12,13 +10,7 @@ import 'positioned_square.dart';
 ///
 /// Typically used to display arrows, circles, and piece masks on the board.
 class BoardShapeWidget extends StatelessWidget {
-  const BoardShapeWidget({
-    super.key,
-    required this.shape,
-    required this.geometry,
-    this.pieceOrientationBehavior = PieceOrientationBehavior.opponentUpsideDown,
-    this.sideToMove,
-  });
+  const BoardShapeWidget({super.key, required this.shape, required this.geometry});
 
   /// The shape to display on the board.
   ///
@@ -27,12 +19,6 @@ class BoardShapeWidget extends StatelessWidget {
 
   /// The geometry of the board.
   final ShogiboardGeometry geometry;
-
-  /// How the piece of a [PieceShape] is oriented relative to the board.
-  final PieceOrientationBehavior pieceOrientationBehavior;
-
-  /// The side to move, if [pieceOrientationBehavior] depends on it.
-  final Side? sideToMove;
 
   @override
   Widget build(BuildContext context) {
@@ -71,14 +57,7 @@ class BoardShapeWidget extends StatelessWidget {
         :final scale,
       ):
         {
-          final asset = pieceAssets.assetFor(
-            piece,
-            facingUp: pieceOrientationBehavior.isFacingUp(
-              piece.side,
-              orientation: geometry.orientation,
-              sideToMove: sideToMove,
-            ),
-          );
+          final asset = pieceAssets.assetFor(piece, facingUp: piece.side == geometry.orientation);
           return PositionedSquare(
             geometry: geometry,
             square: orig,

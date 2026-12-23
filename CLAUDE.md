@@ -53,7 +53,7 @@ The board is driven by a controller and immutable data objects:
 
 ### Pieces and facing
 
-Pieces are not rotated on the canvas, there are images for both directions: painters ask `PieceAssets.assetFor(piece, facingUp:)` (`src/piece_set.dart`). `PieceOrientationBehavior.isFacingUp` decides the facing; by default the pieces of the opponent are upside down.
+Pieces are not rotated on the canvas, there are images for both directions: painters ask `PieceAssets.assetFor(piece, facingUp:)` (`src/piece_set.dart`). The pieces of the opponent are always upside down: a piece faces up when its side is the `orientation` of the board.
 
 ### Drops
 

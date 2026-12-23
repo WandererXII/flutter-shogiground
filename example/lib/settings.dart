@@ -15,7 +15,6 @@ class AppSettings {
     this.rankNotation = CoordinateNotation.japanese,
     this.border = false,
     this.pieceShiftMethod = PieceShiftMethod.either,
-    this.orientationBehavior = PieceOrientationBehavior.opponentUpsideDown,
     this.animation = true,
   });
 
@@ -30,7 +29,6 @@ class AppSettings {
   final CoordinateNotation rankNotation;
   final bool border;
   final PieceShiftMethod pieceShiftMethod;
-  final PieceOrientationBehavior orientationBehavior;
   final bool animation;
 
   PieceSet pieceSet(Rule rule) {
@@ -57,7 +55,6 @@ class AppSettings {
           ? const BoardBorder(color: Color(0xFF6D4C2F), width: 12)
           : null,
       pieceShiftMethod: pieceShiftMethod,
-      pieceOrientationBehavior: orientationBehavior,
       animationDuration:
           animation ? const Duration(milliseconds: 250) : Duration.zero,
     );
@@ -71,7 +68,6 @@ class AppSettings {
     CoordinateNotation? rankNotation,
     bool? border,
     PieceShiftMethod? pieceShiftMethod,
-    PieceOrientationBehavior? orientationBehavior,
     bool? animation,
   }) {
     return AppSettings(
@@ -82,7 +78,6 @@ class AppSettings {
       rankNotation: rankNotation ?? this.rankNotation,
       border: border ?? this.border,
       pieceShiftMethod: pieceShiftMethod ?? this.pieceShiftMethod,
-      orientationBehavior: orientationBehavior ?? this.orientationBehavior,
       animation: animation ?? this.animation,
     );
   }
@@ -226,14 +221,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 PieceShiftMethod.values,
                 (method) => method.name,
                 (method) => set(settings.copyWith(pieceShiftMethod: method)),
-              ),
-              _choice<PieceOrientationBehavior>(
-                'Piece orientation',
-                settings.orientationBehavior,
-                PieceOrientationBehavior.values,
-                (behavior) => behavior.name,
-                (behavior) =>
-                    set(settings.copyWith(orientationBehavior: behavior)),
               ),
               SwitchListTile(
                 title: const Text('Animation'),

@@ -231,10 +231,8 @@ class PiecesPainter extends CustomPainter {
     required this.pieceAssets,
     required this.geometry,
     required ValueNotifier<Square?>? draggedPieceSquareNotifier,
-    required this.gameNotifier,
     required this.pendingPromotionNotifier,
     required this.blindfoldMode,
-    required this.pieceOrientationBehavior,
     required this.imagesLoaded,
   }) : _draggedPieceSquareNotifier = draggedPieceSquareNotifier,
        super(
@@ -246,7 +244,6 @@ class PiecesPainter extends CustomPainter {
            // pieces become static again.
            translatingPiecesNotifier,
            draggedPieceSquareNotifier,
-           gameNotifier,
            pendingPromotionNotifier,
          ]),
        );
@@ -268,26 +265,17 @@ class PiecesPainter extends CustomPainter {
 
   final ValueNotifier<Square?>? _draggedPieceSquareNotifier;
 
-  /// The current game data, used to determine the side to move.
-  final ValueNotifier<GameData?> gameNotifier;
-
   /// The pending promotion move, whose origin square is skipped while pending.
   final ValueNotifier<MoveOrDrop?> pendingPromotionNotifier;
 
   /// Whether pieces should be hidden (blindfold mode).
   final bool blindfoldMode;
 
-  /// How pieces are oriented relative to the board.
-  final PieceOrientationBehavior pieceOrientationBehavior;
-
   /// The origin square of the pending promotion, if any.
   Square? get promotionMoveFrom => switch (pendingPromotionNotifier.value) {
     NormalMove(:final from) => from,
     _ => null,
   };
-
-  /// The side currently to move, if known.
-  Side? get sideToMove => gameNotifier.value?.sideToMove;
 
   /// Whether all piece images are available in the cache.
   ///
@@ -298,12 +286,10 @@ class PiecesPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (blindfoldMode) return;
 
-    final game = gameNotifier.value;
     final pieces = piecesNotifier.value;
     final translatingPieces = translatingPiecesNotifier.value;
     final draggedPieceSquare = _draggedPieceSquareNotifier?.value;
     final promotionMoveFrom = this.promotionMoveFrom;
-    final sideToMove = game?.sideToMove;
     final paint = Paint()..filterQuality = FilterQuality.medium;
     for (final entry in pieces.entries) {
       final square = entry.key;
@@ -314,11 +300,7 @@ class PiecesPainter extends CustomPainter {
       }
       final asset = pieceAssets.assetFor(
         entry.value,
-        facingUp: pieceOrientationBehavior.isFacingUp(
-          entry.value.side,
-          orientation: geometry.orientation,
-          sideToMove: sideToMove,
-        ),
+        facingUp: entry.value.side == geometry.orientation,
       );
       final image = ShogigroundImages.instance.get(asset);
       if (image == null) continue;
@@ -334,8 +316,7 @@ class PiecesPainter extends CustomPainter {
     return imagesLoaded != oldDelegate.imagesLoaded ||
         geometry != oldDelegate.geometry ||
         blindfoldMode != oldDelegate.blindfoldMode ||
-        pieceAssets != oldDelegate.pieceAssets ||
-        pieceOrientationBehavior != oldDelegate.pieceOrientationBehavior;
+        pieceAssets != oldDelegate.pieceAssets;
   }
 }
 
@@ -350,8 +331,6 @@ class FadingPiecesPainter extends CustomPainter {
     required this.geometry,
     required this.pieceAssets,
     required this.blindfoldMode,
-    required this.pieceOrientationBehavior,
-    required this.gameNotifier,
     required Animation<double> animation,
   }) : _animation = animation,
        super(repaint: animation);
@@ -371,12 +350,6 @@ class FadingPiecesPainter extends CustomPainter {
   /// Whether pieces should be hidden (blindfold mode).
   final bool blindfoldMode;
 
-  /// How pieces are oriented relative to the board.
-  final PieceOrientationBehavior pieceOrientationBehavior;
-
-  /// The current game data, used to determine the side to move.
-  final ValueNotifier<GameData?> gameNotifier;
-
   final Animation<double> _animation;
 
   @override
@@ -384,7 +357,6 @@ class FadingPiecesPainter extends CustomPainter {
     final fadingPieces = fadingPiecesNotifier.value;
     if (blindfoldMode || fadingPieces.isEmpty) return;
 
-    final sideToMove = gameNotifier.value?.sideToMove;
     final alpha = (255 * (1.0 - _animation.value)).round().clamp(0, 255);
     final paint =
         Paint()
@@ -395,14 +367,7 @@ class FadingPiecesPainter extends CustomPainter {
       final square = entry.key;
       final piece = entry.value;
 
-      final asset = pieceAssets.assetFor(
-        piece,
-        facingUp: pieceOrientationBehavior.isFacingUp(
-          piece.side,
-          orientation: geometry.orientation,
-          sideToMove: sideToMove,
-        ),
-      );
+      final asset = pieceAssets.assetFor(piece, facingUp: piece.side == geometry.orientation);
       final image = ShogigroundImages.instance.get(asset);
       if (image == null) continue;
 
@@ -417,8 +382,7 @@ class FadingPiecesPainter extends CustomPainter {
   bool shouldRepaint(FadingPiecesPainter oldDelegate) {
     return geometry != oldDelegate.geometry ||
         blindfoldMode != oldDelegate.blindfoldMode ||
-        pieceAssets != oldDelegate.pieceAssets ||
-        pieceOrientationBehavior != oldDelegate.pieceOrientationBehavior;
+        pieceAssets != oldDelegate.pieceAssets;
   }
 }
 
@@ -435,8 +399,6 @@ class TranslatingPiecesPainter extends CustomPainter {
     required this.geometry,
     required this.pieceAssets,
     required this.blindfoldMode,
-    required this.pieceOrientationBehavior,
-    required this.gameNotifier,
     required Animation<double> animation,
   }) : _animation = animation,
        super(repaint: animation);
@@ -456,12 +418,6 @@ class TranslatingPiecesPainter extends CustomPainter {
   /// Whether pieces should be hidden (blindfold mode).
   final bool blindfoldMode;
 
-  /// How pieces are oriented relative to the board.
-  final PieceOrientationBehavior pieceOrientationBehavior;
-
-  /// The current game data, used to determine the side to move.
-  final ValueNotifier<GameData?> gameNotifier;
-
   final Animation<double> _animation;
 
   @override
@@ -469,7 +425,6 @@ class TranslatingPiecesPainter extends CustomPainter {
     final translatingPieces = translatingPiecesNotifier.value;
     if (blindfoldMode || translatingPieces.isEmpty) return;
 
-    final sideToMove = gameNotifier.value?.sideToMove;
     final t = _animation.value;
     final paint = Paint()..filterQuality = FilterQuality.medium;
 
@@ -478,14 +433,7 @@ class TranslatingPiecesPainter extends CustomPainter {
       final fromSquare = entry.value.from;
       final piece = entry.value.piece;
 
-      final asset = pieceAssets.assetFor(
-        piece,
-        facingUp: pieceOrientationBehavior.isFacingUp(
-          piece.side,
-          orientation: geometry.orientation,
-          sideToMove: sideToMove,
-        ),
-      );
+      final asset = pieceAssets.assetFor(piece, facingUp: piece.side == geometry.orientation);
       final image = ShogigroundImages.instance.get(asset);
       if (image == null) continue;
 
@@ -522,8 +470,7 @@ class TranslatingPiecesPainter extends CustomPainter {
   bool shouldRepaint(TranslatingPiecesPainter oldDelegate) {
     return geometry != oldDelegate.geometry ||
         blindfoldMode != oldDelegate.blindfoldMode ||
-        pieceAssets != oldDelegate.pieceAssets ||
-        pieceOrientationBehavior != oldDelegate.pieceOrientationBehavior;
+        pieceAssets != oldDelegate.pieceAssets;
   }
 }
 
