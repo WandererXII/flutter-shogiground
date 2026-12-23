@@ -15,7 +15,7 @@ moves and legality come from your app, for example with
 - Hands, drops, promotion choice, premoves and predrops
 - Moves by tap or drag and drop
 - Piece animations, last move, check and destination highlights
-- Board themes, piece sets from lishogi, coordinates in several notations, borders
+- Board themes, piece sets from lishogi, coordinates in several notations, an optional border
 - Drawing shapes with two fingers, move annotations
 - Static boards for lists and a board editor
 
@@ -177,9 +177,13 @@ ShogiboardSettings(
   pieceAssets: StandardPieceSet.kanjiLight.assets,
   fileNotation: CoordinateNotation.numeric,
   rankNotation: CoordinateNotation.japanese,
-  border: const BoardBorder(color: Color(0xFF6D4C2F), width: 12),
+  enableBorder: true,
 )
 ```
+
+`enableBorder` extends the board beyond the grid, with the margin of a traditional board: 2.5 bu for a
+board of 11 by 12 sun. It has the color or image of the theme, and the coordinates are displayed on
+it. The `width` of a board includes it.
 
 `ShogiboardTheme.values` lists the bundled themes, and `ShogiboardColorScheme` can be used to make
 others.

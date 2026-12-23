@@ -51,9 +51,7 @@ class AppSettings {
       enableCoordinates: coordinates,
       fileNotation: fileNotation,
       rankNotation: rankNotation,
-      border: border
-          ? const BoardBorder(color: Color(0xFF6D4C2F), width: 12)
-          : null,
+      enableBorder: border,
       pieceShiftMethod: pieceShiftMethod,
       animationDuration:
           animation ? const Duration(milliseconds: 250) : Duration.zero,

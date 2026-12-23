@@ -7,9 +7,15 @@ import 'package:shogiground/shogiground.dart';
 /// The largest width of the pieces in hand.
 const _maxHandSquareWidth = 48.0;
 
+/// The width of the border on both sides of a board, in squares.
+double _borderSquares(ShogiboardSettings settings) =>
+    settings.enableBorder ? 2 * kBorderRatio : 0;
+
 /// The width of the pieces in hand next to a board of the given width.
-double handSquareWidth(Rule rule, double boardWidth) =>
-    min(boardWidth / dimensions(rule).files, _maxHandSquareWidth);
+double handSquareWidth(
+        Rule rule, ShogiboardSettings settings, double boardWidth) =>
+    min(boardWidth / (dimensions(rule).files + _borderSquares(settings)),
+        _maxHandSquareWidth);
 
 /// The largest width of a board that fits in the given size.
 double fitBoardWidth(
@@ -19,10 +25,9 @@ double fitBoardWidth(
   required double maxHeight,
 }) {
   final size = dimensions(rule);
-  final border = 2 * (settings.border?.width ?? 0);
-  final inner =
-      (maxHeight - border) * kSquareAspectRatio * size.files / size.ranks;
-  return max(0, min(maxWidth, inner + border));
+  final border = _borderSquares(settings);
+  final squareWidth = maxHeight / (size.ranks / kSquareAspectRatio + border);
+  return max(0, min(maxWidth, squareWidth * (size.files + border)));
 }
 
 /// A board with both hands that fits in the available space: the hands are above and below it, or
@@ -57,7 +62,7 @@ class BoardWithHands extends StatelessWidget {
             );
         // Seven pieces on top of each other must fit too.
         double sideHandWidth(double boardWidth) => min(
-              handSquareWidth(rule, boardWidth),
+              handSquareWidth(rule, settings, boardWidth),
               constraints.maxHeight * kSquareAspectRatio / roles,
             );
         final double width;
@@ -74,7 +79,7 @@ class BoardWithHands extends StatelessWidget {
               orientation: orientation,
               axis: sides ? Axis.vertical : Axis.horizontal,
               squareWidth:
-                  sides ? sideHandWidth(width) : handSquareWidth(rule, width),
+                  sides ? sideHandWidth(width) : handSquareWidth(rule, settings, width),
               settings: settings,
             );
         final board = Shogiboard(
@@ -87,7 +92,8 @@ class BoardWithHands extends StatelessWidget {
         if (sides) {
           return Center(
             child: SizedBox(
-              height: board.geometry.height + 2 * (settings.border?.width ?? 0),
+              height: board.geometry.height +
+                  (settings.enableBorder ? 2 * board.geometry.borderWidth : 0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,15 +131,14 @@ class BoardWithHands extends StatelessWidget {
     double Function({double reservedHeight}) fit,
   ) {
     final size = dimensions(rule);
-    final border = 2 * (settings.border?.width ?? 0);
-    // Solves board height + 2 * hand height = max height for the width.
-    final width =
-        ((constraints.maxHeight - border) * kSquareAspectRatio * size.files +
-                border * size.ranks) /
-            (size.ranks + 2);
-    if (width / size.files > _maxHandSquareWidth) {
+    final border = _borderSquares(settings);
+    // Solves board height + 2 * hand height = max height for the width of a square.
+    final squareWidth = constraints.maxHeight /
+        ((size.ranks + 2) / kSquareAspectRatio + border);
+    if (squareWidth > _maxHandSquareWidth) {
       return fit(reservedHeight: 2 * _maxHandSquareWidth / kSquareAspectRatio);
     }
-    return max(0, min(constraints.maxWidth, width));
+    return max(
+        0, min(constraints.maxWidth, squareWidth * (size.files + border)));
   }
 }

@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shogiground/shogiground.dart';
 
@@ -23,10 +22,8 @@ void main() {
       );
 
       expect(
-        const ShogiboardSettings(
-          border: BoardBorder(color: Color(0xFFFFFFFF), width: 16.0),
-        ).copyWith(),
-        const ShogiboardSettings(border: BoardBorder(color: Color(0xFFFFFFFF), width: 16.0)),
+        const ShogiboardSettings(enableBorder: true).copyWith(),
+        const ShogiboardSettings(enableBorder: true),
       );
     });
   });

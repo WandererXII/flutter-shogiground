@@ -260,16 +260,16 @@ void main() {
         width: boardSize,
         orientation: Side.sente,
         sfen: kInitialSfen,
-        settings: StaticShogiboardSettings(
-          border: BoardBorder(width: 16.0, color: Color(0xFF000000)),
-        ),
+        settings: StaticShogiboardSettings(enableBorder: true),
       );
 
       await tester.pumpWidget(board);
 
       final size = tester.getSize(find.byType(ShogiboardBackground));
-      expect(size.width, boardSize - 32.0);
-      expect(size.height, closeTo((boardSize - 32.0) / 11 * 12, 0.001));
+      // The board fills the width, with a border of 3/14 of a square on each side.
+      const squareWidth = boardSize / (9 + 2 * 3 / 14);
+      expect(size.width, closeTo(boardSize, 0.001));
+      expect(size.height, closeTo(squareWidth * (9 * 12 / 11 + 2 * 3 / 14), 0.001));
     });
 
     testWidgets('change in hue will use a color filter', (WidgetTester tester) async {
@@ -361,7 +361,7 @@ void main() {
     testWidgets('selecting and deselecting a square', (WidgetTester tester) async {
       for (final settings in [
         const ShogiboardSettings(),
-        const ShogiboardSettings(border: BoardBorder(width: 16.0, color: Color(0xFF000000))),
+        const ShogiboardSettings(enableBorder: true),
       ]) {
         final onTouchedSquare = OnTappedSquareMock();
         await tester.pumpWidget(
@@ -425,7 +425,7 @@ void main() {
     testWidgets('play 5g-5f move by tap', (WidgetTester tester) async {
       for (final settings in [
         const ShogiboardSettings(),
-        const ShogiboardSettings(border: BoardBorder(width: 16.0, color: Color(0xFF000000))),
+        const ShogiboardSettings(enableBorder: true),
       ]) {
         await tester.pumpWidget(
           _TestApp(
@@ -460,10 +460,7 @@ void main() {
     testWidgets('Cannot move by tap if piece shift method is drag', (WidgetTester tester) async {
       for (final settings in [
         const ShogiboardSettings(pieceShiftMethod: PieceShiftMethod.drag),
-        const ShogiboardSettings(
-          pieceShiftMethod: PieceShiftMethod.drag,
-          border: BoardBorder(width: 16.0, color: Color(0xFF000000)),
-        ),
+        const ShogiboardSettings(pieceShiftMethod: PieceShiftMethod.drag, enableBorder: true),
       ]) {
         final onTouchedSquare = OnTappedSquareMock();
         await tester.pumpWidget(
@@ -515,7 +512,7 @@ void main() {
     testWidgets('dragging off target', (WidgetTester tester) async {
       for (final settings in [
         const ShogiboardSettings(),
-        const ShogiboardSettings(border: BoardBorder(width: 16.0, color: Color(0xFF000000))),
+        const ShogiboardSettings(enableBorder: true),
       ]) {
         await tester.pumpWidget(
           _TestApp(
@@ -537,7 +534,7 @@ void main() {
     testWidgets('dragging off board', (WidgetTester tester) async {
       for (final settings in [
         const ShogiboardSettings(),
-        const ShogiboardSettings(border: BoardBorder(width: 16.0, color: Color(0xFF000000))),
+        const ShogiboardSettings(enableBorder: true),
       ]) {
         await tester.pumpWidget(
           _TestApp(initialPlayerSide: PlayerSide.both, key: ValueKey(settings.hashCode)),
@@ -557,7 +554,7 @@ void main() {
     testWidgets('5g-5f drag move', (WidgetTester tester) async {
       for (final settings in [
         const ShogiboardSettings(),
-        const ShogiboardSettings(border: BoardBorder(width: 16.0, color: Color(0xFF000000))),
+        const ShogiboardSettings(enableBorder: true),
       ]) {
         await tester.pumpWidget(
           _TestApp(initialPlayerSide: PlayerSide.both, key: ValueKey(settings.hashCode)),

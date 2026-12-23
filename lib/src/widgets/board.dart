@@ -117,8 +117,9 @@ class Shogiboard extends StatefulWidget {
   /// Geometry of the board, excluding the optional border.
   ShogiboardGeometry get geometry => ShogiboardGeometry.fromRule(
     controller.game.rule,
-    width: width - (settings.border?.width ?? 0) * 2,
+    width: width,
     orientation: orientation,
+    border: settings.enableBorder,
   );
 
   /// Side by which the board is oriented.
@@ -315,7 +316,7 @@ class _BoardState extends State<Shogiboard>
     );
 
     final List<Widget> highlightedBackground = [
-      background,
+      if (!settings.enableBorder) background,
       CustomPaint(size: geometry.size, painter: highlightsPainter),
     ];
 
@@ -341,7 +342,7 @@ class _BoardState extends State<Shogiboard>
           alignment: Alignment.topLeft,
           clipBehavior: Clip.none,
           children: [
-            if (settings.border == null &&
+            if (!settings.enableBorder &&
                 (settings.boxShadow.isNotEmpty || settings.borderRadius != BorderRadius.zero))
               Container(
                 clipBehavior: Clip.hardEdge,
@@ -362,7 +363,7 @@ class _BoardState extends State<Shogiboard>
               child: CustomPaint(size: geometry.size, isComplex: true, painter: piecesPainter),
             ),
             CustomPaint(size: geometry.size, painter: translatingPiecesPainter, willChange: true),
-            if (settings.border == null && settings.enableCoordinates)
+            if (!settings.enableBorder && settings.enableCoordinates)
               CustomPaint(
                 size: geometry.size,
                 painter: CoordinatesPainter(
@@ -415,10 +416,10 @@ class _BoardState extends State<Shogiboard>
     );
 
     final borderedShogiboard =
-        settings.border != null
+        settings.enableBorder
             ? BorderedShogiboard(
               geometry: geometry,
-              border: settings.border!,
+              colorScheme: settings.colorScheme,
               showCoordinates: settings.enableCoordinates,
               fileNotation: settings.fileNotation,
               rankNotation: settings.rankNotation,
@@ -656,13 +657,13 @@ class _BoardState extends State<Shogiboard>
   Offset? _squareTargetGlobalOffset(Offset localPosition, RenderBox box) {
     final square = _geometry.offsetSquare(localPosition);
     if (square == null) return null;
-    final borderWidth = widget.settings.border?.width ?? 0;
+    final borderWidth = widget.settings.enableBorder ? _geometry.borderWidth : 0.0;
     return box.localToGlobal(_geometry.squareOffset(square) + Offset(borderWidth, borderWidth));
   }
 
   /// Converts a global position to a position on the board, excluding the border.
   Offset _globalToBoard(Offset position) {
-    final borderWidth = widget.settings.border?.width ?? 0;
+    final borderWidth = widget.settings.enableBorder ? _geometry.borderWidth : 0.0;
     final box = context.findRenderObject()! as RenderBox;
     return box.globalToLocal(position) - Offset(borderWidth, borderWidth);
   }

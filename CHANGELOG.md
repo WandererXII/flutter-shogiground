@@ -9,4 +9,5 @@ shogi.
 - Hands (`ShogiHand`), drops, promotion, premoves and predrops.
 - `StaticShogiHand` for hands without interaction, also in a compact form for thumbnails.
 - Board themes and piece sets from lishogi.
+- Optional border (`enableBorder`), which is a part of the board and has traditional proportions.
 - Positions are SFEN strings and the rules library is dartshogi.

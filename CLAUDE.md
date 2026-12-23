@@ -51,6 +51,8 @@ The board is driven by a controller and immutable data objects:
 
 `ShogiboardGeometry` (`src/widgets/geometry.dart`) is the only place that converts between squares and offsets. It knows the width, dimensions (files x ranks) and orientation of the board. Squares are not square: they have a ratio of 11:12 (`kSquareAspectRatio`). In `dartshogi` the origin of the board is its top right corner as seen by sente (file 1, rank a). Never assume a 9x9 board.
 
+With `enableBorder` the board surface extends beyond the grid by `geometry.borderWidth`, which is `kBorderRatio` of a square (the proportions of a real board). The `width` of a board includes the border, its `geometry` does not.
+
 ### Pieces and facing
 
 Pieces are not rotated on the canvas, there are images for both directions: painters ask `PieceAssets.assetFor(piece, facingUp:)` (`src/piece_set.dart`). The pieces of the opponent are always upside down: a piece faces up when its side is the `orientation` of the board.

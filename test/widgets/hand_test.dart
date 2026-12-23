@@ -183,10 +183,7 @@ void main() {
     testWidgets('works with a border', (tester) async {
       await tester.pumpWidget(
         const _App(
-          settings: ShogiboardSettings(
-            animationDuration: Duration.zero,
-            border: BoardBorder(color: Color(0xFF000000), width: 15),
-          ),
+          settings: ShogiboardSettings(animationDuration: Duration.zero, enableBorder: true),
         ),
       );
       await _tapHand(tester, senteGold);

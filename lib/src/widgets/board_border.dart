@@ -2,8 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-import '../board_settings.dart';
+import '../board_color_scheme.dart';
 import '../coordinates.dart';
+import 'background.dart';
 import 'color_filter.dart';
 import 'geometry.dart';
 import 'board.dart';
@@ -14,19 +15,19 @@ const _coordStyle = TextStyle(
   fontSize: 12.0,
   fontFamily: 'Roboto',
   height: 1.0,
-  color: Color(0x99FFFFFF),
 );
 
 /// A bordered shogiboard widget.
 ///
-/// This widget displays a shogiboard with a border around it.
+/// This widget draws the background of the board and of the border around it, which are a single
+/// surface, below the [child]. The border has a width of [ShogiboardGeometry.borderWidth].
 ///
-/// In order to not display the coordinates twice, it is the responsibility of
-/// the parent widget to remove coordinates in the wrapped [Shogiboard].
+/// In order to not display them twice, it is the responsibility of
+/// the parent widget to remove the coordinates and the background in the wrapped [Shogiboard].
 class BorderedShogiboard extends StatelessWidget {
   const BorderedShogiboard({
     required this.geometry,
-    required this.border,
+    required this.colorScheme,
     required this.child,
     this.showCoordinates = true,
     this.fileNotation = CoordinateNotation.numeric,
@@ -42,8 +43,8 @@ class BorderedShogiboard extends StatelessWidget {
   /// The geometry of the board inside of the border.
   final ShogiboardGeometry geometry;
 
-  /// The border of the board.
-  final BoardBorder border;
+  /// The colors of the board, its border and the coordinates.
+  final ShogiboardColorScheme colorScheme;
 
   /// The board child widget. Typically a [Shogiboard].
   final Widget child;
@@ -63,49 +64,58 @@ class BorderedShogiboard extends StatelessWidget {
   /// Shadow cast by the border.
   final List<BoxShadow> boxShadow;
 
-  /// Brightness filter applied to the border color, as for the board background.
+  /// Brightness filter applied to the board and its border.
   ///
   /// See [ColorAdjustFilter.brightness].
   final double brightness;
 
-  /// Contrast filter applied to the border color, as for the board background.
+  /// Contrast filter applied to the board and its border.
   ///
   /// See [ColorAdjustFilter.contrast].
   final double contrast;
 
-  /// Hue filter applied to the border color, as for the board background.
+  /// Hue filter applied to the board and its border.
   ///
   /// See [ColorAdjustFilter.hue].
   final double hue;
 
   @override
   Widget build(BuildContext context) {
+    final borderWidth = geometry.borderWidth;
+    // The labels touch neither the grid nor the edge of the board.
+    final labelMargin = borderWidth * 0.08;
+    final labelWidth = borderWidth - labelMargin * 2;
+    final coordinatesColor = colorScheme.coordinates ?? colorScheme.grid;
     return Container(
-      width: geometry.width + border.width * 2,
-      height: geometry.height + border.width * 2,
+      width: geometry.width + borderWidth * 2,
+      height: geometry.height + borderWidth * 2,
       decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: boxShadow),
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Positioned.fill(
-            child: ClipRRect(
-              borderRadius: borderRadius,
-              child: ColorAdjustFilter(
-                brightness: brightness,
-                contrast: contrast,
-                hue: hue,
-                child: ColoredBox(color: border.color),
+          // Not stretched with the parent, for the grid to stay below the pieces.
+          ClipRRect(
+            borderRadius: borderRadius,
+            child: ColorAdjustFilter(
+              brightness: brightness,
+              contrast: contrast,
+              hue: hue,
+              child: ShogiboardBackground(
+                geometry: geometry,
+                colorScheme: colorScheme,
+                border: true,
               ),
             ),
           ),
           child,
           if (showCoordinates) ...[
             Positioned(
-              top: 0,
-              left: border.width,
+              top: labelMargin,
+              left: borderWidth,
               width: geometry.width,
-              height: border.width,
+              height: labelWidth,
               child: _BorderCoordinates(
+                color: coordinatesColor,
                 axis: Axis.horizontal,
                 labels: [
                   for (int column = 0; column < geometry.files; column++)
@@ -114,13 +124,14 @@ class BorderedShogiboard extends StatelessWidget {
               ),
             ),
             Positioned(
-              top: border.width,
-              right: 0,
-              width: border.width,
+              top: borderWidth,
+              right: labelMargin,
+              width: labelWidth,
               height: geometry.height,
               child: _BorderCoordinates(
+                color: coordinatesColor,
                 axis: Axis.vertical,
-                wrapWidth: math.max(border.width, _coordStyle.fontSize!),
+                wrapWidth: math.max(labelWidth, _coordStyle.fontSize!),
                 labels: [
                   for (int row = 0; row < geometry.ranks; row++)
                     rankNotation.label(geometry.rankOfRow(row)),
@@ -136,8 +147,14 @@ class BorderedShogiboard extends StatelessWidget {
 
 /// Displays the coordinates along one edge of the board.
 class _BorderCoordinates extends StatelessWidget {
-  const _BorderCoordinates({required this.axis, required this.labels, this.wrapWidth});
+  const _BorderCoordinates({
+    required this.color,
+    required this.axis,
+    required this.labels,
+    this.wrapWidth,
+  });
 
+  final Color color;
   final Axis axis;
   final List<String> labels;
 
@@ -147,7 +164,7 @@ class _BorderCoordinates extends StatelessWidget {
   Widget _label(String label) {
     final text = Text(
       label,
-      style: _coordStyle,
+      style: _coordStyle.copyWith(color: color),
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
       textScaler: TextScaler.noScaling,

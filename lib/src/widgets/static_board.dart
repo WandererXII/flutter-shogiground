@@ -50,8 +50,9 @@ class StaticShogiboard extends StatefulWidget {
   /// Geometry of the board, excluding the optional border.
   ShogiboardGeometry get geometry => ShogiboardGeometry.fromRule(
     rule,
-    width: width - (settings.border?.width ?? 0) * 2,
+    width: width,
     orientation: orientation,
+    border: settings.enableBorder,
   );
 
   /// Side by which the board is oriented.
@@ -262,7 +263,7 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
   @override
   Widget build(BuildContext context) {
     final imagesLoaded = _imagesLoaded && !_deferImagesLoading;
-    final hasBorder = settings.border != null;
+    final hasBorder = settings.enableBorder;
 
     final geometry = widget.geometry;
 
@@ -311,12 +312,13 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
     );
 
     final List<Widget> highlightedBackground = [
-      ColorAdjustFilter(
-        brightness: settings.brightness,
-        contrast: settings.contrast,
-        hue: settings.hue,
-        child: ShogiboardBackground(geometry: geometry, colorScheme: settings.colorScheme),
-      ),
+      if (!hasBorder)
+        ColorAdjustFilter(
+          brightness: settings.brightness,
+          contrast: settings.contrast,
+          hue: settings.hue,
+          child: ShogiboardBackground(geometry: geometry, colorScheme: settings.colorScheme),
+        ),
       CustomPaint(size: geometry.size, painter: highlightsPainter),
     ];
 
@@ -371,7 +373,7 @@ class _StaticShogiboardState extends State<StaticShogiboard> with SingleTickerPr
     if (hasBorder) {
       board = BorderedShogiboard(
         geometry: geometry,
-        border: settings.border!,
+        colorScheme: settings.colorScheme,
         showCoordinates: settings.enableCoordinates,
         fileNotation: settings.fileNotation,
         rankNotation: settings.rankNotation,

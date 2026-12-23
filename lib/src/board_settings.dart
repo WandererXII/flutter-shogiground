@@ -4,6 +4,7 @@ import 'board_color_scheme.dart';
 import 'piece_set.dart';
 import 'coordinates.dart';
 import 'draw_shape_options.dart';
+import 'widgets/geometry.dart' show kBorderRatio;
 
 /// Describes how moves are made on an interactive board.
 enum PieceShiftMethod {
@@ -29,37 +30,6 @@ enum DragTargetKind {
   none,
 }
 
-/// Describes the border of the board.
-@immutable
-class BoardBorder {
-  /// Creates a new border with the provided values.
-  const BoardBorder({required this.color, required this.width});
-
-  /// Color of the border
-  final Color color;
-
-  /// Width of the border
-  final double width;
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other.runtimeType != runtimeType) {
-      return false;
-    }
-    return other is BoardBorder && other.color == color && other.width == width;
-  }
-
-  @override
-  int get hashCode => Object.hash(color, width);
-
-  BoardBorder copyWith({Color? color, double? width}) {
-    return BoardBorder(color: color ?? this.color, width: width ?? this.width);
-  }
-}
-
 /// Board settings that controls visual aspects and behavior of the board.
 ///
 /// This is meant for fixed settings that don't change during a game. Sensible defaults are
@@ -71,7 +41,7 @@ class ShogiboardSettings {
     this.colorScheme = ShogiboardColorScheme.natural,
     this.pieceAssets = kDefaultPieceAssets,
     // visual settings
-    this.border,
+    this.enableBorder = false,
     this.borderRadius = BorderRadius.zero,
     this.boxShadow = const <BoxShadow>[],
     this.brightness = 1.0,
@@ -103,8 +73,11 @@ class ShogiboardSettings {
   /// Piece set
   final PieceAssets pieceAssets;
 
-  /// Optional border of the board
-  final BoardBorder? border;
+  /// Whether the board extends beyond the grid, as a wooden board does.
+  ///
+  /// The border is a part of the board and has its color or image. Its width is in proportion to the
+  /// squares, see [kBorderRatio]. The coordinates are displayed on it.
+  final bool enableBorder;
 
   /// Border radius of the board
   final BorderRadiusGeometry borderRadius;
@@ -195,7 +168,7 @@ class ShogiboardSettings {
     return other is ShogiboardSettings &&
         other.colorScheme == colorScheme &&
         other.pieceAssets == pieceAssets &&
-        other.border == border &&
+        other.enableBorder == enableBorder &&
         other.borderRadius == borderRadius &&
         other.boxShadow == boxShadow &&
         other.brightness == brightness &&
@@ -221,7 +194,7 @@ class ShogiboardSettings {
   int get hashCode => Object.hashAll([
     colorScheme,
     pieceAssets,
-    border,
+    enableBorder,
     borderRadius,
     boxShadow,
     brightness,
@@ -249,7 +222,7 @@ class ShogiboardSettings {
     double? contrast,
     double? hue,
     PieceAssets? pieceAssets,
-    BoardBorder? border,
+    bool? enableBorder,
     BorderRadiusGeometry? borderRadius,
     List<BoxShadow>? boxShadow,
     bool? enableCoordinates,
@@ -273,7 +246,7 @@ class ShogiboardSettings {
       contrast: contrast ?? this.contrast,
       hue: hue ?? this.hue,
       pieceAssets: pieceAssets ?? this.pieceAssets,
-      border: border ?? this.border,
+      enableBorder: enableBorder ?? this.enableBorder,
       borderRadius: borderRadius ?? this.borderRadius,
       boxShadow: boxShadow ?? this.boxShadow,
       enableCoordinates: enableCoordinates ?? this.enableCoordinates,
@@ -307,7 +280,7 @@ class StaticShogiboardSettings {
   const StaticShogiboardSettings({
     this.colorScheme = ShogiboardColorScheme.natural,
     this.pieceAssets = kDefaultPieceAssets,
-    this.border,
+    this.enableBorder = false,
     this.borderRadius = BorderRadius.zero,
     this.boxShadow = const <BoxShadow>[],
     this.brightness = 1.0,
@@ -327,7 +300,7 @@ class StaticShogiboardSettings {
     return StaticShogiboardSettings(
       colorScheme: settings.colorScheme,
       pieceAssets: settings.pieceAssets,
-      border: settings.border,
+      enableBorder: settings.enableBorder,
       borderRadius: settings.borderRadius,
       boxShadow: settings.boxShadow,
       brightness: settings.brightness,
@@ -348,8 +321,11 @@ class StaticShogiboardSettings {
   /// Piece set
   final PieceAssets pieceAssets;
 
-  /// Optional border of the board
-  final BoardBorder? border;
+  /// Whether the board extends beyond the grid, as a wooden board does.
+  ///
+  /// The border is a part of the board and has its color or image. Its width is in proportion to the
+  /// squares, see [kBorderRatio]. The coordinates are displayed on it.
+  final bool enableBorder;
 
   /// Border radius of the board
   final BorderRadiusGeometry borderRadius;
@@ -387,7 +363,7 @@ class StaticShogiboardSettings {
   StaticShogiboardSettings copyWith({
     ShogiboardColorScheme? colorScheme,
     PieceAssets? pieceAssets,
-    BoardBorder? border,
+    bool? enableBorder,
     BorderRadiusGeometry? borderRadius,
     List<BoxShadow>? boxShadow,
     double? brightness,
@@ -403,7 +379,7 @@ class StaticShogiboardSettings {
     return StaticShogiboardSettings(
       colorScheme: colorScheme ?? this.colorScheme,
       pieceAssets: pieceAssets ?? this.pieceAssets,
-      border: border ?? this.border,
+      enableBorder: enableBorder ?? this.enableBorder,
       borderRadius: borderRadius ?? this.borderRadius,
       boxShadow: boxShadow ?? this.boxShadow,
       brightness: brightness ?? this.brightness,
@@ -429,7 +405,7 @@ class StaticShogiboardSettings {
     return other is StaticShogiboardSettings &&
         other.colorScheme == colorScheme &&
         other.pieceAssets == pieceAssets &&
-        other.border == border &&
+        other.enableBorder == enableBorder &&
         other.borderRadius == borderRadius &&
         other.boxShadow == boxShadow &&
         other.brightness == brightness &&
@@ -447,7 +423,7 @@ class StaticShogiboardSettings {
   int get hashCode => Object.hashAll([
     colorScheme,
     pieceAssets,
-    border,
+    enableBorder,
     borderRadius,
     boxShadow,
     brightness,

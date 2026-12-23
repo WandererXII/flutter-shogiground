@@ -7,15 +7,23 @@ import '../board_color_scheme.dart';
 import '../coordinates.dart';
 import 'geometry.dart';
 
-/// The background of a shogiboard: the board itself and its grid.
+/// The background of a shogiboard: the board itself, with its border if any, and its grid.
 class ShogiboardBackground extends StatelessWidget {
-  const ShogiboardBackground({super.key, required this.geometry, required this.colorScheme});
+  const ShogiboardBackground({
+    super.key,
+    required this.geometry,
+    required this.colorScheme,
+    this.border = false,
+  });
 
-  /// Geometry of the board.
+  /// Geometry of the board, excluding the border.
   final ShogiboardGeometry geometry;
 
   /// Colors of the board and of the grid.
   final ShogiboardColorScheme colorScheme;
+
+  /// Whether the board extends beyond the grid, by [ShogiboardGeometry.borderWidth].
+  final bool border;
 
   @override
   Widget build(BuildContext context) {
@@ -23,8 +31,10 @@ class ShogiboardBackground extends StatelessWidget {
         geometry.orientation == Side.gote
             ? colorScheme.flippedBoardImage ?? colorScheme.boardImage
             : colorScheme.boardImage;
-    return SizedBox.fromSize(
-      size: geometry.size,
+    final borderWidth = border ? geometry.borderWidth : 0.0;
+    return SizedBox(
+      width: geometry.width + borderWidth * 2,
+      height: geometry.height + borderWidth * 2,
       child: Stack(
         fit: StackFit.expand,
         alignment: Alignment.topLeft,
@@ -33,7 +43,16 @@ class ShogiboardBackground extends StatelessWidget {
             Image(image: image, fit: BoxFit.cover)
           else
             ColoredBox(color: colorScheme.board),
-          CustomPaint(painter: BoardGridPainter(geometry: geometry, colorScheme: colorScheme)),
+          Padding(
+            padding: EdgeInsets.all(borderWidth),
+            child: CustomPaint(
+              painter: BoardGridPainter(
+                geometry: geometry,
+                colorScheme: colorScheme,
+                border: border,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -42,13 +61,16 @@ class ShogiboardBackground extends StatelessWidget {
 
 /// Paints the squares, grid lines and star points.
 class BoardGridPainter extends CustomPainter {
-  const BoardGridPainter({required this.geometry, required this.colorScheme});
+  const BoardGridPainter({required this.geometry, required this.colorScheme, this.border = false});
 
   /// Geometry of the board.
   final ShogiboardGeometry geometry;
 
   /// Colors and style of the grid.
   final ShogiboardColorScheme colorScheme;
+
+  /// Whether there is a border around the grid, that the outer lines can extend to.
+  final bool border;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -86,10 +108,14 @@ class BoardGridPainter extends CustomPainter {
     final ShogiboardGeometry(:width, :height, :files, :ranks, :squareWidth, :squareHeight) =
         geometry;
 
-    // The outer lines are moved inside of the board, not to be cut in half.
+    // Without a border the outer lines are moved inside of the board, not to be cut in half.
     // The board can be narrower than a line.
     double inside(double position, double max) =>
-        position.clamp(lineWidth / 2, math.max(lineWidth / 2, max - lineWidth / 2));
+        border
+            ? position
+            : position.clamp(lineWidth / 2, math.max(lineWidth / 2, max - lineWidth / 2));
+    // With a border the outer lines are centered on the edges, so they need it to join in corners.
+    final overhang = border ? lineWidth / 2 : 0.0;
 
     void drawLine(Offset from, Offset to) {
       if (!colorScheme.dashedGrid) {
@@ -108,11 +134,11 @@ class BoardGridPainter extends CustomPainter {
 
     for (int column = 0; column <= files; column++) {
       final x = inside(column * squareWidth, width);
-      drawLine(Offset(x, 0), Offset(x, height));
+      drawLine(Offset(x, -overhang), Offset(x, height + overhang));
     }
     for (int row = 0; row <= ranks; row++) {
       final y = inside(row * squareHeight, height);
-      drawLine(Offset(0, y), Offset(width, y));
+      drawLine(Offset(-overhang, y), Offset(width + overhang, y));
     }
   }
 
@@ -141,7 +167,9 @@ class BoardGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(BoardGridPainter oldDelegate) {
-    return geometry != oldDelegate.geometry || colorScheme != oldDelegate.colorScheme;
+    return geometry != oldDelegate.geometry ||
+        colorScheme != oldDelegate.colorScheme ||
+        border != oldDelegate.border;
   }
 }
 

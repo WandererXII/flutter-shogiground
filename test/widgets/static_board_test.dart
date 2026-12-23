@@ -116,17 +116,14 @@ void main() {
       width: boardSize,
       orientation: Side.sente,
       sfen: kInitialSfen,
-      settings: StaticShogiboardSettings(
-        brightness: 0.8,
-        border: BoardBorder(width: 16.0, color: Color(0xFF000000)),
-      ),
+      settings: StaticShogiboardSettings(brightness: 0.8, enableBorder: true),
     );
 
     await tester.pumpWidget(board);
 
     expect(
       find.descendant(of: find.byType(BorderedShogiboard), matching: find.byType(ColorFiltered)),
-      findsNWidgets(2),
+      findsOneWidget,
     );
   });
 
@@ -136,10 +133,7 @@ void main() {
       width: boardSize,
       orientation: Side.sente,
       sfen: kInitialSfen,
-      settings: StaticShogiboardSettings(
-        borderRadius: radius,
-        border: BoardBorder(width: 16.0, color: Color(0xFF000000)),
-      ),
+      settings: StaticShogiboardSettings(borderRadius: radius, enableBorder: true),
     );
 
     await tester.pumpWidget(board);

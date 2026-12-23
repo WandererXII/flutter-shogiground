@@ -4,6 +4,13 @@ import 'package:flutter/widgets.dart';
 /// Width to height ratio of the squares, for all variants.
 const double kSquareAspectRatio = 11 / 12;
 
+/// Width of the border divided by the width of a square, for all variants.
+///
+/// These are the proportions of a traditional board: it is 11 sun (33.3 cm) wide and 12 sun
+/// (36.4 cm) long, with a margin of 2.5 bu (0.76 cm) between the grid and each of the edges. This
+/// leaves (110 - 2 * 2.5) / 9 = 35 / 3 bu for the width of a square.
+const double kBorderRatio = 3 / 14;
+
 // The field with the same name hides this function inside of the class.
 const _dimensionsOf = dimensions;
 
@@ -24,19 +31,27 @@ class ShogiboardGeometry {
   }) : assert(squareAspectRatio > 0);
 
   /// Creates a geometry for a board with the dimensions of the [rule].
+  ///
+  /// With a [border] the [width] includes it, and the geometry is the one of the board inside of it.
   ShogiboardGeometry.fromRule(
     Rule rule, {
     required double width,
     required Side orientation,
     double squareAspectRatio = kSquareAspectRatio,
+    bool border = false,
   }) : this(
-         width: width,
+         width:
+             border
+                 ? width *
+                     _dimensionsOf(rule).files /
+                     (_dimensionsOf(rule).files + 2 * kBorderRatio)
+                 : width,
          dimensions: _dimensionsOf(rule),
          orientation: orientation,
          squareAspectRatio: squareAspectRatio,
        );
 
-  /// Visual width of the board.
+  /// Visual width of the board, excluding the border.
   final double width;
 
   /// Number of files and ranks of the board.
@@ -63,11 +78,14 @@ class ShogiboardGeometry {
   /// Size of a single square.
   Size get squareSize => Size(squareWidth, squareHeight);
 
-  /// Visual height of the board.
+  /// Visual height of the board, excluding the border.
   double get height => squareHeight * ranks;
 
-  /// Visual size of the board.
+  /// Visual size of the board, excluding the border.
   Size get size => Size(width, height);
+
+  /// Width of the border on each side of the board, if it has one.
+  double get borderWidth => squareWidth * kBorderRatio;
 
   /// All the squares of the board, from left to right then top to bottom for sente.
   Iterable<Square> get squares sync* {

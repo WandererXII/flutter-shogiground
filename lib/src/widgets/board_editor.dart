@@ -75,8 +75,9 @@ class ShogiboardEditor extends StatefulWidget {
   /// Geometry of the board, excluding the optional border.
   ShogiboardGeometry get geometry => ShogiboardGeometry.fromRule(
     rule,
-    width: width - (settings.border?.width ?? 0) * 2,
+    width: width,
     orientation: orientation,
+    border: settings.enableBorder,
   );
 
   /// Side by which the board is oriented.
@@ -254,7 +255,7 @@ class _BoardEditorState extends State<ShogiboardEditor> {
     );
 
     final List<Widget> highlightedBackground = [
-      background,
+      if (!widget.settings.enableBorder) background,
       for (final MapEntry(key: square, value: highlight) in widget.squareHighlights.entries)
         PositionedSquare(
           key: ValueKey('${square.name}-highlight'),
@@ -279,7 +280,7 @@ class _BoardEditorState extends State<ShogiboardEditor> {
           alignment: Alignment.topLeft,
           clipBehavior: Clip.none,
           children: [
-            if (widget.settings.border == null &&
+            if (!widget.settings.enableBorder &&
                 (widget.settings.boxShadow.isNotEmpty ||
                     widget.settings.borderRadius != BorderRadius.zero))
               Container(
@@ -293,7 +294,7 @@ class _BoardEditorState extends State<ShogiboardEditor> {
             else
               ...highlightedBackground,
             ...squareWidgets,
-            if (widget.settings.border == null && widget.settings.enableCoordinates)
+            if (!widget.settings.enableBorder && widget.settings.enableCoordinates)
               CustomPaint(
                 size: geometry.size,
                 painter: CoordinatesPainter(
@@ -309,10 +310,10 @@ class _BoardEditorState extends State<ShogiboardEditor> {
     );
 
     final borderedShogiboard =
-        widget.settings.border != null
+        widget.settings.enableBorder
             ? BorderedShogiboard(
               geometry: geometry,
-              border: widget.settings.border!,
+              colorScheme: widget.settings.colorScheme,
               showCoordinates: widget.settings.enableCoordinates,
               fileNotation: widget.settings.fileNotation,
               rankNotation: widget.settings.rankNotation,
