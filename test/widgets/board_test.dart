@@ -1726,7 +1726,7 @@ void main() {
       // the promoting piece is hidden by the painter
       expect(_piecesPainter(tester).promotionMoveFrom, Sq.s6f);
 
-      await tester.tapAt(squareOffset(tester, Sq.s6h));
+      await tester.tapAt(squareOffset(tester, Sq.s6f));
       await tester.pump();
       expect(find.byType(PromotionSelector), findsNothing);
       expect(_piecesPainter(tester).pieces[Sq.s6g], goteSilver);
@@ -1735,29 +1735,24 @@ void main() {
       expect(_piecesPainter(tester).promotionMoveFrom, isNull);
     });
 
-    testWidgets('the choices are inside of the board when the destination is on the last row', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        const _TestApp(initialPlayerSide: PlayerSide.both, sfen: '4k4/9/9/9/9/9/9/3s5/8K w - 1'),
-      );
-      await makeMove(tester, Sq.s6h, Sq.s6i);
+    for (final (name, sfen, from, to, unpromoted) in [
+      ('last', '5k3/9/2B6/9/9/9/9/9/4K4 b - 1', Sq.s7c, Sq.s1i, Sq.s1h),
+      ('first', '4k4/9/9/9/9/9/2b6/9/5K3 w - 1', Sq.s7g, Sq.s1a, Sq.s1b),
+    ]) {
+      testWidgets('the choices are inside of the board when moving back to the $name row', (
+        WidgetTester tester,
+      ) async {
+        await tester.pumpWidget(_TestApp(initialPlayerSide: PlayerSide.both, sfen: sfen));
+        final bishop = _piecesPainter(tester).pieces[from];
+        await makeMove(tester, from, to);
+        expect(find.byType(PromotionSelector), findsOneWidget);
 
-      final piecesInSelector = tester.widgetList<PieceWidget>(
-        find.descendant(of: find.byType(PromotionSelector), matching: find.byType(PieceWidget)),
-      );
-      expect(piecesInSelector.length, 2);
-      // the promoting piece is hidden by the painter
-      expect(_piecesPainter(tester).promotionMoveFrom, Sq.s6h);
-
-      await tester.tapAt(squareOffset(tester, Sq.s6h));
-      await tester.pump();
-      expect(find.byType(PromotionSelector), findsNothing);
-      expect(_piecesPainter(tester).pieces[Sq.s6i], goteSilver);
-      expect(_piecesPainter(tester).pieces.containsKey(Sq.s6h), isFalse);
-      // painter no longer hides the piece after promotion completes
-      expect(_piecesPainter(tester).promotionMoveFrom, isNull);
-    });
+        await tester.tapAt(squareOffset(tester, unpromoted));
+        await tester.pump();
+        expect(find.byType(PromotionSelector), findsNothing);
+        expect(_piecesPainter(tester).pieces[to], bishop);
+      });
+    }
 
     testWidgets('promotes on flipped board (orientation gote)', (WidgetTester tester) async {
       await tester.pumpWidget(
@@ -1802,7 +1797,7 @@ void main() {
       // the promoting piece is hidden by the painter
       expect(_piecesPainter(tester).promotionMoveFrom, Sq.s6d);
 
-      await tester.tapAt(squareOffset(tester, Sq.s6b, orientation: Side.gote));
+      await tester.tapAt(squareOffset(tester, Sq.s6d, orientation: Side.gote));
       await tester.pump();
       expect(find.byType(PromotionSelector), findsNothing);
       expect(_piecesPainter(tester).pieces[Sq.s6c], senteSilver);

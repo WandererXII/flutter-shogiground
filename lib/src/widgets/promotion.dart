@@ -4,11 +4,16 @@ import '../piece_set.dart';
 import 'geometry.dart';
 import 'piece.dart';
 
+const _overlayColor = Color(0x3F000000);
+const _panelColor = Color(0xFF2E2E2E);
+const _shadowColor = Color(0xAA000000);
+
 /// A widget that allows the user to choose whether a piece promotes.
 ///
 /// This widget should be displayed when a move can promote but does not have to, or when a piece
 /// can be dropped on either side. The promoted piece is shown on the destination square and the
-/// unpromoted one next to it. The choice can be canceled by tapping outside of both pieces.
+/// unpromoted one next to it, towards the player moving the piece. The choice can be canceled by
+/// tapping outside of both pieces.
 class PromotionSelector extends StatelessWidget {
   const PromotionSelector({
     super.key,
@@ -51,52 +56,49 @@ class PromotionSelector extends StatelessWidget {
     final squareSize = geometry.squareSize;
     final offset = geometry.squareOffset(square);
 
-    // The promoted piece is always on the destination square, with the other one below it unless
-    // that is outside of the board.
-    final isLastRow = geometry.rowOf(square) == geometry.ranks - 1;
-    final choices = isLastRow ? const [false, true] : const [true, false];
+    // The promoted piece is always on the destination square. The other one is on the side of the
+    // player moving the piece, unless that is outside of the board.
+    final row = geometry.rowOf(square);
+    final isUnpromotedBelow =
+        piece.side == geometry.orientation ? row < geometry.ranks - 1 : row == 0;
+    final choices = isUnpromotedBelow ? const [true, false] : const [false, true];
 
     return GestureDetector(
       onTap: onCancel,
       child: Container(
         width: double.infinity,
         height: double.infinity,
-        color: const Color(0xB3161512),
+        color: _overlayColor,
         child: Stack(
           alignment: Alignment.topLeft,
+          clipBehavior: Clip.none,
           children: [
             Positioned(
               left: offset.dx,
-              top: isLastRow ? offset.dy - squareSize.height : offset.dy,
-              child: Column(
-                children: [
-                  for (final promotion in choices)
-                    GestureDetector(
-                      onTap: () => onSelect(promotion),
-                      child: Container(
-                        width: squareSize.width,
-                        height: squareSize.height,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(color: Color(0xFFb0b0b0)),
-                            BoxShadow(
-                              color: Color(0xFF808080),
-                              blurRadius: 25.0,
-                              spreadRadius: -3.0,
-                            ),
-                          ],
-                        ),
+              top: isUnpromotedBelow ? offset.dy : offset.dy - squareSize.height,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: _panelColor,
+                  borderRadius: BorderRadius.circular(squareSize.width * 0.18),
+                  boxShadow: const [
+                    BoxShadow(color: _shadowColor, offset: Offset(3, 3), blurRadius: 7),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    for (final promotion in choices)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onSelect(promotion),
                         child: PieceWidget(
                           piece: promotion ? promotedPiece : piece,
-                          size: squareSize * 0.85,
+                          size: squareSize,
                           pieceAssets: pieceAssets,
                           facingUp: facingUp,
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],

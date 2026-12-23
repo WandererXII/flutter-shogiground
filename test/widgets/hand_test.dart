@@ -546,7 +546,7 @@ void main() {
         ]);
         expect(_pieces(tester)[target], senteRook);
 
-        // unpromoted next to it
+        // unpromoted next to it, on the side of gote
         await _drag(tester, goteSilver, _at(tester, Square.parse('2c')!));
         final choice = find.descendant(
           of: find.byType(PromotionSelector),
@@ -554,7 +554,9 @@ void main() {
         );
         expect(
           tester.getCenter(choice),
-          offsetMoreOrLessEquals(_at(tester, Square.parse('2c')!) + const Offset(0, 24)),
+          offsetMoreOrLessEquals(
+            _at(tester, Square.parse('2c')!) + Offset(0, orientation == Side.gote ? 24 : -24),
+          ),
         );
         expect(tester.widget<PieceWidget>(choice).facingUp, orientation == Side.gote);
         await tester.tapAt(tester.getCenter(choice));
