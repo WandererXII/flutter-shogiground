@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../board_settings.dart';
 import '../images.dart';
 import '../models.dart';
+import '../piece_set.dart';
 import '../sfen.dart';
 import 'board_controller.dart';
 import 'geometry.dart';
@@ -200,27 +201,180 @@ class _HandPiece extends StatelessWidget {
             selectedDetails: settings.colorScheme.selected,
             premoveColor: settings.colorScheme.validPremoves,
           ),
-          child: Stack(
-            alignment: Alignment.topLeft,
-            children: [
-              PieceWidget(
-                piece: piece,
-                size: size,
-                pieceAssets: settings.pieceAssets,
-                blindfoldMode: settings.blindfoldMode,
-                facingUp: facingUp,
-                opacity: count > 0 ? null : _kEmptyOpacity,
-              ),
-              if (count > 1)
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: _CountBadge(count: count, height: size.height * 0.36),
-                ),
-            ],
+          child: _HandPieceImage(
+            piece: piece,
+            count: count,
+            size: size,
+            facingUp: facingUp,
+            pieceAssets: settings.pieceAssets,
+            blindfoldMode: settings.blindfoldMode,
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A piece in hand with its count, transparent if there is none.
+class _HandPieceImage extends StatelessWidget {
+  const _HandPieceImage({
+    required this.piece,
+    required this.count,
+    required this.size,
+    required this.facingUp,
+    required this.pieceAssets,
+    this.blindfoldMode = false,
+  });
+
+  final Piece piece;
+  final int count;
+  final Size size;
+  final bool facingUp;
+  final PieceAssets pieceAssets;
+  final bool blindfoldMode;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.topLeft,
+      children: [
+        PieceWidget(
+          piece: piece,
+          size: size,
+          pieceAssets: pieceAssets,
+          blindfoldMode: blindfoldMode,
+          facingUp: facingUp,
+          opacity: count > 0 ? null : _kEmptyOpacity,
+        ),
+        if (count > 1)
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: _CountBadge(count: count, height: size.height * 0.36),
+          ),
+      ],
+    );
+  }
+}
+
+/// The pieces that one side has in hand, for display only.
+///
+/// It goes with a [StaticShogiboard], as [ShogiHand] does with a [Shogiboard].
+///
+/// With [compact], only the pieces that are in hand are shown, followed by their count as a text in
+/// the ambient [DefaultTextStyle]. This stays readable next to a thumbnail, where the pieces are
+/// small. The length then depends on the position, and the pieces that do not fit are scaled down
+/// if the parent limits it.
+class StaticShogiHand extends StatefulWidget {
+  /// Creates a widget for the pieces that the [side] has in hand in the [sfen].
+  const StaticShogiHand({
+    super.key,
+    this.rule = Rule.shogi,
+    required this.sfen,
+    required this.side,
+    required this.orientation,
+    required this.squareWidth,
+    this.axis = Axis.horizontal,
+    this.compact = false,
+    this.pieceAssets = kDefaultPieceAssets,
+  });
+
+  /// The shogi variant, which decides which pieces can be in hand.
+  final Rule rule;
+
+  /// The full SFEN of the position.
+  final String sfen;
+
+  /// The owner of the pieces.
+  final Side side;
+
+  /// Side by which the board is oriented, which decides the direction of the pieces.
+  final Side orientation;
+
+  /// Width of each piece. The height has the ratio of a square.
+  final double squareWidth;
+
+  /// The direction in which the pieces are laid out.
+  final Axis axis;
+
+  /// Whether to only show the pieces that are in hand.
+  final bool compact;
+
+  /// The images of the pieces.
+  final PieceAssets pieceAssets;
+
+  @override
+  State<StaticShogiHand> createState() => _StaticShogiHandState();
+}
+
+class _StaticShogiHandState extends State<StaticShogiHand> {
+  @override
+  void initState() {
+    super.initState();
+    _loadImages();
+  }
+
+  @override
+  void didUpdateWidget(StaticShogiHand oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pieceAssets != widget.pieceAssets) _loadImages();
+  }
+
+  Future<void> _loadImages() async {
+    final assets = widget.pieceAssets;
+    if (ShogigroundImages.instance.isAllLoaded(assets)) return;
+    final dpr = WidgetsBinding.instance.platformDispatcher.implicitView?.devicePixelRatio;
+    await ShogigroundImages.instance.loadAll(assets, devicePixelRatio: dpr);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = handRoles(widget.rule);
+    if (roles.isEmpty) return const SizedBox.shrink();
+
+    final hand = readHandsSfen(widget.rule, widget.sfen).side(widget.side);
+    final isReversed = widget.axis == Axis.horizontal || widget.side != widget.orientation;
+    final size = Size(widget.squareWidth, widget.squareWidth / kSquareAspectRatio);
+    final facingUp = widget.side == widget.orientation;
+
+    final pieces = Flex(
+      direction: widget.axis,
+      textDirection: TextDirection.ltr,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final role in isReversed ? roles.reversed : roles)
+          if (!widget.compact || hand.countOf(role) > 0) ...[
+            _HandPieceImage(
+              piece: Piece(side: widget.side, role: role),
+              count: widget.compact ? 1 : hand.countOf(role),
+              size: size,
+              facingUp: facingUp,
+              pieceAssets: widget.pieceAssets,
+            ),
+            if (widget.compact && hand.countOf(role) > 1)
+              Text(
+                '${hand.countOf(role)}',
+                textDirection: TextDirection.ltr,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(fontSize: size.height * 0.65, height: 1),
+              ),
+          ],
+      ],
+    );
+    return RepaintBoundary(
+      child:
+          widget.compact
+              ? SizedBox(
+                width: widget.axis == Axis.vertical ? size.width : null,
+                height: widget.axis == Axis.horizontal ? size.height : null,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: pieces,
+                ),
+              )
+              : pieces,
     );
   }
 }

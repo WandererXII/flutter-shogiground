@@ -217,6 +217,9 @@ StaticShogiboard(
 )
 ```
 
+`StaticShogiHand` shows the hand of one side of an SFEN. With `compact`, it only has the pieces in hand,
+for use next to a thumbnail.
+
 `ShogiboardEditor` shows `Pieces` that the user can drag around or paint. Your app keeps them, using
 the `onDroppedPiece`, `onDiscardedPiece` and `onEditedSquare` callbacks. `readBoardSfen`,
 `writeBoardSfen`, `readHandsSfen` and `writeHandsSfen` convert from and to SFEN.
